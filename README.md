@@ -18,7 +18,9 @@ Routine included:
 - Dinner at 7:15 PM
 - Practice, prepare tomorrow's breakfast, pending tasks, sleep early
 
-Ticks are saved in the browser with `localStorage`, separately for each date. You can add and delete items and reset today's ticks.
+Tracker has separate Today, Study, Life, and History pages behind one top tab bar. Tasks support up to two symbols, page filters, round check buttons, plain Edit, description, and long-press whole-bubble drag reorder. The installed app also has My Profile/Settings with emoji or photo, light/dark switch, app colour, heading/body fonts, update, and uninstall guidance.
+
+Personal data can be saved to a user-chosen TrackerData folder in Chrome, with automatic `tracker-data.json` and dated backups. Browser storage and JSON export/import are fallbacks. Save day stores a daily snapshot for History, averages, consistency, and streak.
 
 The deployed site is also an installable web app. Install it or add it to the home screen/dock, then open it from its **Tracker** icon; it opens in standalone mode without the browser address bar.
 
@@ -27,6 +29,7 @@ The deployed site is also an installable web app. Install it or add it to the ho
 ```text
 .
 ├── server.js                 # Tiny Node.js server, no dependencies
+├── page-template.js          # Shared HTML template
 ├── app.js                    # Browser checklist logic
 ├── routine.js                # Routine data + progress calculation
 ├── styles.css                # Styling
@@ -135,4 +138,4 @@ After the site is verified live, the local folder can be deleted. GitHub is then
 
 ## Notes
 
-This is a standalone copy of the checklist for learning and deployment practice. It does not connect to any account, and checklist data stays in the browser where it is opened.
+This is a standalone copy of the checklist for learning and deployment practice. It does not connect to any account, and personal Tracker data stays in the chosen data folder or browser storage, not in the public repository.

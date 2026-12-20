@@ -5,7 +5,7 @@ ENV NODE_ENV=production
 ENV PORT=8080
 
 COPY package.json ./
-COPY server.js app.js routine.js styles.css manifest.webmanifest service-worker.js ./
+COPY server.js page-template.js app.js routine.js styles.css manifest.webmanifest service-worker.js ./
 COPY icons ./icons
 
 USER node

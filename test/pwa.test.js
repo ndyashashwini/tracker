@@ -32,7 +32,7 @@ test("app can be installed and opens without browser address bar", () => {
   );
 
   const buildScript = fs.readFileSync(
-    path.join(root, "scripts/build-static.js"),
+    path.join(root, "page-template.js"),
     "utf8"
   );
   const appScript = fs.readFileSync(path.join(root, "app.js"), "utf8");

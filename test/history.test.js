@@ -9,7 +9,10 @@ const {
   taskConsistency,
   streak,
   moveItem,
-  buildCsv
+  buildCsv,
+  normalizeSymbols,
+  filterTasks,
+  reorderByIds
 } = require("../routine");
 
 const root = path.join(__dirname, "..");
@@ -64,34 +67,58 @@ test("csv export includes saved task details", () => {
     )
   };
   const csv = buildCsv(days);
-  assert.match(csv, /date,task,time,description,done,day_percent,saved_at/);
+  assert.match(csv, /date,task,time,description,symbols,done,day_percent,saved_at/);
   assert.match(csv, /"Workout, evening"/);
   assert.match(csv, /yes,100/);
 });
 
-test("templates remove subtitle, reset, and section labels", () => {
-  const buildScript = fs.readFileSync(path.join(root, "scripts/build-static.js"), "utf8");
-  const appScript = fs.readFileSync(path.join(root, "app.js"), "utf8");
+test("symbols are limited to two and filters match symbols or status", () => {
+  const items = [
+    { id: "class", title: "Class", symbols: ["study", "time", "important"] },
+    { id: "cook", title: "Cook", symbols: ["home", "time"] },
+    { id: "shop", title: "Shop", symbols: ["shopping", "important"] }
+  ];
+  assert.deepEqual(normalizeSymbols(items[0].symbols), ["study", "time"]);
+  assert.deepEqual(filterTasks(items, ["class"], "time").map((item) => item.id), ["class", "cook"]);
+  assert.deepEqual(filterTasks(items, ["class"], "pending").map((item) => item.id), ["cook", "shop"]);
+  assert.deepEqual(filterTasks(items, ["class"], "done").map((item) => item.id), ["class"]);
+  assert.deepEqual(reorderByIds(items, ["shop", "class", "cook"]).map((item) => item.id), ["shop", "class", "cook"]);
+});
 
-  assert.doesNotMatch(buildScript, /Morning class, cooking before 11/);
-  assert.doesNotMatch(buildScript, /Reset today/);
-  assert.match(buildScript, /Save day/);
-  assert.match(buildScript, /Choose your Tracker data folder/);
-  assert.match(buildScript, /newDescription/);
-  assert.doesNotMatch(appScript, /item\.section/);
+test("final design has one top tab bar, app-only settings, colour, fonts, and whole-bubble drag", () => {
+  const template = fs.readFileSync(path.join(root, "page-template.js"), "utf8");
+  const appScript = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  const styles = fs.readFileSync(path.join(root, "styles.css"), "utf8");
+
+  assert.doesNotMatch(template, /Morning class, cooking before 11/);
+  assert.doesNotMatch(template, /Reset today/);
+  assert.equal((template.match(/class="page-tabs"/g) || []).length, 1);
+  assert.match(template, /data-page="today"/);
+  assert.match(template, /data-page="study"/);
+  assert.match(template, /data-page="life"/);
+  assert.match(template, /data-page="history"/);
+  assert.match(template, /id="profileBtn"[^>]*hidden/);
+  assert.match(template, /id="installStatus"[^>]*hidden>✓ Tracker is already installed/);
+  assert.match(template, /App colour/);
+  assert.match(template, /Heading font/);
+  assert.match(template, /Task \/ body font/);
+  assert.match(template, /id="updateAppBtn"[^>]*disabled/);
+  assert.match(template, /Uninstall Tracker/);
+  assert.doesNotMatch(template, /Check for update|>Dark mode</);
+
+  assert.match(appScript, /let activePage = "today"/);
+  assert.match(appScript, /isStandaloneApp/);
+  assert.match(appScript, /profileBtn\.hidden = !isStandaloneApp/);
+  assert.match(appScript, /showInstalledStatusOnWebsite/);
+  assert.match(appScript, /round-check/);
+  assert.match(appScript, /attachWholeBubbleDrag/);
+  assert.match(appScript, /setTimeout\(beginDrag, 350\)/);
+  assert.match(appScript, /drop-placeholder/);
+  assert.doesNotMatch(appScript, /drag-handle|⋮⋮|item\.section|upBtn|downBtn/);
   assert.match(appScript, /showDirectoryPicker/);
   assert.match(appScript, /tracker-data\.json/);
   assert.match(appScript, /Delete task/);
-  assert.match(appScript, /drag-handle/);
-  assert.match(appScript, /task-bubble/);
-  assert.doesNotMatch(appScript, /upBtn|downBtn|Move .* up|Move .* down/);
-  assert.match(appScript, /const siblings =/);
-  const styles = fs.readFileSync(path.join(root, "styles.css"), "utf8");
-  assert.match(styles, /Calm 3D polish/);
+  assert.match(styles, /\.round-check/);
   assert.match(styles, /html\[data-theme="dark"\]/);
-  assert.match(buildScript, /Check for update/);
-  assert.match(buildScript, /Dark mode/);
-  assert.match(appScript, /New version available/);
-  assert.match(appScript, /tracker-theme/);
-  assert.match(styles, /\.checklist li\.dragging \{[^}]*pointer-events: auto/s);
+  assert.match(styles, /--accent:/);
 });
