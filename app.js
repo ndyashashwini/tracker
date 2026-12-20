@@ -26,6 +26,14 @@ let storageMode = "browser";
 let saveTimer = null;
 let writeQueue = Promise.resolve();
 
+if (!window.Routine || typeof window.Routine.localDateKey !== "function") {
+  if (!sessionStorage.getItem("tracker-cache-retry")) {
+    sessionStorage.setItem("tracker-cache-retry", "true");
+    window.location.replace("./?refresh=7");
+  }
+  throw new Error("Tracker files are updating. Please refresh once.");
+}
+
 const todayKey = window.Routine.localDateKey();
 todayEl.textContent = new Date().toLocaleDateString(undefined, {
   weekday: "long",
@@ -80,7 +88,7 @@ detectInstalledApp();
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./service-worker.js?v=20261221-6").catch(() => {});
+    navigator.serviceWorker.register("./service-worker.js?v=20261221-7").catch(() => {});
   });
 }
 
