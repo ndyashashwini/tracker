@@ -82,4 +82,7 @@ test("templates remove subtitle, reset, and section labels", () => {
   assert.match(appScript, /showDirectoryPicker/);
   assert.match(appScript, /tracker-data\.json/);
   assert.match(appScript, /Delete task/);
+  assert.match(appScript, /drag-handle/);
+  assert.match(appScript, /task-bubble/);
+  assert.doesNotMatch(appScript, /upBtn|downBtn|Move .* up|Move .* down/);
 });

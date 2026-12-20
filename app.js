@@ -436,7 +436,8 @@ function render() {
   state.tasks.forEach((item, index) => {
     const li = document.createElement("li");
     const isDone = doneIds().includes(item.id);
-    li.className = isDone ? "done" : "";
+    li.className = isDone ? "task-bubble done" : "task-bubble";
+    li.dataset.taskId = item.id;
 
     const checkbox = document.createElement("input");
     checkbox.type = "checkbox";
@@ -468,26 +469,56 @@ function render() {
     const actions = document.createElement("div");
     actions.className = "task-actions";
 
-    const upBtn = document.createElement("button");
-    upBtn.type = "button";
-    upBtn.className = "secondary icon-btn";
-    upBtn.textContent = "↑";
-    upBtn.disabled = index === 0;
-    upBtn.setAttribute("aria-label", `Move ${item.title} up`);
-    upBtn.addEventListener("click", () => {
-      state.tasks = window.Routine.moveItem(state.tasks, item.id, -1);
-      persist();
-      render();
+    const dragHandle = document.createElement("button");
+    dragHandle.type = "button";
+    dragHandle.className = "secondary drag-handle";
+    dragHandle.textContent = "⋮⋮";
+    dragHandle.title = "Drag to reorder";
+    dragHandle.setAttribute("aria-label", `Drag ${item.title} to reorder`);
+
+    dragHandle.addEventListener("pointerdown", (event) => {
+      if (event.button !== undefined && event.button !== 0) return;
+      event.preventDefault();
+      li.classList.add("dragging");
+      dragHandle.setPointerCapture(event.pointerId);
+
+      const onPointerMove = (moveEvent) => {
+        const target = document
+          .elementFromPoint(moveEvent.clientX, moveEvent.clientY)
+          ?.closest("li[data-task-id]");
+        if (!target || target === li || !checklistEl.contains(target)) return;
+        const rect = target.getBoundingClientRect();
+        const insertAfter = moveEvent.clientY > rect.top + rect.height / 2;
+        checklistEl.insertBefore(li, insertAfter ? target.nextSibling : target);
+      };
+
+      const onPointerUp = () => {
+        dragHandle.removeEventListener("pointermove", onPointerMove);
+        dragHandle.removeEventListener("pointerup", onPointerUp);
+        dragHandle.removeEventListener("pointercancel", onPointerUp);
+        li.classList.remove("dragging");
+        const orderedIds = [...checklistEl.querySelectorAll("li[data-task-id]")]
+          .map((element) => element.dataset.taskId);
+        state.tasks = orderedIds
+          .map((id) => state.tasks.find((candidate) => candidate.id === id))
+          .filter(Boolean);
+        persist();
+        render();
+      };
+
+      dragHandle.addEventListener("pointermove", onPointerMove);
+      dragHandle.addEventListener("pointerup", onPointerUp);
+      dragHandle.addEventListener("pointercancel", onPointerUp);
     });
 
-    const downBtn = document.createElement("button");
-    downBtn.type = "button";
-    downBtn.className = "secondary icon-btn";
-    downBtn.textContent = "↓";
-    downBtn.disabled = index === state.tasks.length - 1;
-    downBtn.setAttribute("aria-label", `Move ${item.title} down`);
-    downBtn.addEventListener("click", () => {
-      state.tasks = window.Routine.moveItem(state.tasks, item.id, 1);
+    dragHandle.addEventListener("keydown", (event) => {
+      if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+      event.preventDefault();
+      state.tasks = window.Routine.moveItem(
+        state.tasks,
+        item.id,
+        event.key === "ArrowUp" ? -1 : 1
+      );
       persist();
       render();
     });
@@ -501,7 +532,7 @@ function render() {
       render();
     });
 
-    actions.append(upBtn, downBtn, editBtn);
+    actions.append(dragHandle, editBtn);
     li.append(checkbox, text, actions);
 
     if (editingId === item.id) {

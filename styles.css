@@ -202,3 +202,33 @@ form textarea { grid-column: 1 / -1; }
   .task-actions { flex-direction: column; }
   .history-summary { grid-template-columns: 1fr; }
 }
+
+.checklist { display: grid; gap: 10px; }
+.checklist li.task-bubble {
+  grid-template-columns: auto 1fr auto;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: #fffdf9;
+  box-shadow: 0 4px 14px rgba(60, 48, 30, .05);
+  transition: box-shadow .18s ease, opacity .18s ease, transform .18s ease;
+}
+.checklist li.task-bubble:first-child { border-top: 1px solid var(--border); }
+.drag-handle {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  letter-spacing: -3px;
+  padding-inline: 12px;
+}
+.drag-handle:active { cursor: grabbing; }
+.checklist li.dragging {
+  opacity: .55;
+  pointer-events: none;
+  transform: scale(1.015);
+  box-shadow: 0 14px 30px rgba(60, 48, 30, .16);
+  border-color: var(--accent);
+}
+@media (max-width: 620px) {
+  .task-actions { flex-direction: row; }
+}
