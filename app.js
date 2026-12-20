@@ -4,6 +4,35 @@ const progressText = document.querySelector("#progressText");
 const todayEl = document.querySelector("#today");
 const addForm = document.querySelector("#addForm");
 const resetBtn = document.querySelector("#resetBtn");
+const installBtn = document.querySelector("#installBtn");
+let installPrompt = null;
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./service-worker.js").catch(() => {});
+  });
+}
+
+window.addEventListener("beforeinstallprompt", (event) => {
+  event.preventDefault();
+  installPrompt = event;
+  if (installBtn) installBtn.hidden = false;
+});
+
+if (installBtn) {
+  installBtn.addEventListener("click", async () => {
+    if (!installPrompt) return;
+    installPrompt.prompt();
+    await installPrompt.userChoice;
+    installPrompt = null;
+    installBtn.hidden = true;
+  });
+}
+
+window.addEventListener("appinstalled", () => {
+  installPrompt = null;
+  if (installBtn) installBtn.hidden = true;
+});
 
 const todayKey = new Date().toISOString().slice(0, 10);
 todayEl.textContent = new Date().toLocaleDateString(undefined, {

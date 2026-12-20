@@ -8,20 +8,29 @@ const page = `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Everyday Life Checklist</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#2f7d5b" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Tracker" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <title>Tracker</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="64x64" href="./icons/favicon.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
   <main class="app">
     <header>
       <p class="eyebrow" id="today"></p>
-      <h1>Everyday Life Checklist</h1>
+      <h1>Tracker</h1>
       <p class="subtitle">Morning class, cooking before 11, practice, workout, evening discussion, dinner after class.</p>
       <div class="progress-wrap" aria-label="Daily progress">
         <div class="progress-bar"><div id="progressFill"></div></div>
         <strong id="progressText">0 of 0 done</strong>
       </div>
+      <button id="installBtn" class="install-btn" type="button" hidden>Install app</button>
     </header>
 
     <section class="card">
@@ -54,8 +63,16 @@ fs.rmSync(dist, { recursive: true, force: true });
 fs.mkdirSync(dist, { recursive: true });
 fs.writeFileSync(path.join(dist, "index.html"), page);
 
-for (const file of ["styles.css", "app.js", "routine.js"]) {
+for (const file of [
+  "styles.css",
+  "app.js",
+  "routine.js",
+  "manifest.webmanifest",
+  "service-worker.js"
+]) {
   fs.copyFileSync(path.join(root, file), path.join(dist, file));
 }
+
+fs.cpSync(path.join(root, "icons"), path.join(dist, "icons"), { recursive: true });
 
 console.log("Static site built in dist/");

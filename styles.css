@@ -60,6 +60,11 @@ h2 { margin: 0 0 14px; }
   transition: width .25s ease;
 }
 
+.install-btn {
+  margin: 4px 0 18px;
+  box-shadow: 0 8px 20px rgba(47, 125, 91, .22);
+}
+
 .card {
   background: var(--card);
   border: 1px solid var(--border);

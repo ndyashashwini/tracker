@@ -1,4 +1,4 @@
-# Everyday Life Checklist
+# Tracker
 
 A small daily-routine checklist app, made as a friendly project for practising DevOps.
 
@@ -15,6 +15,8 @@ Routine included:
 - Practice, prepare tomorrow's breakfast, pending tasks, sleep early
 
 Ticks are saved in the browser with `localStorage`, separately for each date. You can add and delete items and reset today's ticks.
+
+The deployed site is also an installable web app. Install it or add it to the home screen/dock, then open it from its **Tracker** icon; it opens in standalone mode without the browser address bar.
 
 ## Project structure
 
