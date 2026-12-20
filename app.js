@@ -3,9 +3,80 @@ const progressFill = document.querySelector("#progressFill");
 const progressText = document.querySelector("#progressText");
 const todayEl = document.querySelector("#today");
 const addForm = document.querySelector("#addForm");
-const resetBtn = document.querySelector("#resetBtn");
+const saveDayBtn = document.querySelector("#saveDayBtn");
 const installBtn = document.querySelector("#installBtn");
+const installStatus = document.querySelector("#installStatus");
+const storageSetup = document.querySelector("#storageSetup");
+const storageSetupNote = document.querySelector("#storageSetupNote");
+const chooseFolderBtn = document.querySelector("#chooseFolderBtn");
+const useBrowserStorageBtn = document.querySelector("#useBrowserStorageBtn");
+const storageStatus = document.querySelector("#storageStatus");
+const historySummary = document.querySelector("#historySummary");
+const historyList = document.querySelector("#historyList");
+const consistencyList = document.querySelector("#consistencyList");
+const streakText = document.querySelector("#streakText");
+const exportCsvBtn = document.querySelector("#exportCsvBtn");
+const exportJsonBtn = document.querySelector("#exportJsonBtn");
+const importJsonInput = document.querySelector("#importJsonInput");
+
 let installPrompt = null;
+let editingId = null;
+let dataFolderHandle = null;
+let storageMode = "browser";
+let saveTimer = null;
+let writeQueue = Promise.resolve();
+
+const todayKey = window.Routine.localDateKey();
+todayEl.textContent = new Date().toLocaleDateString(undefined, {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric"
+});
+
+function showInstalledStatus() {
+  if (installBtn) installBtn.hidden = true;
+  if (installStatus) installStatus.hidden = false;
+  try {
+    localStorage.setItem("tracker-installed", "true");
+  } catch {}
+}
+
+function hideInstalledStatus() {
+  if (installStatus) installStatus.hidden = true;
+  try {
+    localStorage.removeItem("tracker-installed");
+  } catch {}
+}
+
+async function detectInstalledApp() {
+  const isStandalone =
+    window.matchMedia("(display-mode: standalone)").matches ||
+    window.navigator.standalone === true;
+
+  if (isStandalone) {
+    showInstalledStatus();
+    return;
+  }
+
+  if ("getInstalledRelatedApps" in navigator) {
+    try {
+      const relatedApps = await navigator.getInstalledRelatedApps();
+      if (relatedApps.length > 0) {
+        showInstalledStatus();
+        return;
+      }
+    } catch {}
+  }
+
+  try {
+    if (localStorage.getItem("tracker-installed") === "true") {
+      showInstalledStatus();
+    }
+  } catch {}
+}
+
+detectInstalledApp();
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
@@ -16,6 +87,7 @@ if ("serviceWorker" in navigator) {
 window.addEventListener("beforeinstallprompt", (event) => {
   event.preventDefault();
   installPrompt = event;
+  hideInstalledStatus();
   if (installBtn) installBtn.hidden = false;
 });
 
@@ -23,26 +95,22 @@ if (installBtn) {
   installBtn.addEventListener("click", async () => {
     if (!installPrompt) return;
     installPrompt.prompt();
-    await installPrompt.userChoice;
+    const choice = await installPrompt.userChoice;
     installPrompt = null;
-    installBtn.hidden = true;
+    if (choice.outcome === "accepted") {
+      showInstalledStatus();
+    } else {
+      installBtn.hidden = true;
+    }
   });
 }
 
 window.addEventListener("appinstalled", () => {
   installPrompt = null;
-  if (installBtn) installBtn.hidden = true;
+  showInstalledStatus();
 });
 
-const todayKey = new Date().toISOString().slice(0, 10);
-todayEl.textContent = new Date().toLocaleDateString(undefined, {
-  weekday: "long",
-  day: "numeric",
-  month: "long",
-  year: "numeric"
-});
-
-function load(key, fallback) {
+function loadJson(key, fallback) {
   try {
     return JSON.parse(localStorage.getItem(key)) ?? fallback;
   } catch {
@@ -50,20 +118,324 @@ function load(key, fallback) {
   }
 }
 
-let items = load("checklist-items", window.Routine.DEFAULT_ITEMS);
-let doneIds = load(`checklist-done-${todayKey}`, []);
+function normalizeTask(task) {
+  return {
+    id: task.id || `custom-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+    title: task.title || "Untitled task",
+    time: task.time || "",
+    description: task.description || ""
+  };
+}
 
-function save() {
-  localStorage.setItem("checklist-items", JSON.stringify(items));
-  localStorage.setItem(`checklist-done-${todayKey}`, JSON.stringify(doneIds));
+function initialState() {
+  const oldItems = loadJson("checklist-items", window.Routine.DEFAULT_ITEMS);
+  const oldDone = loadJson(`checklist-done-${todayKey}`, []);
+  return {
+    version: 2,
+    tasks: oldItems.map(normalizeTask),
+    current: { date: todayKey, doneIds: oldDone },
+    days: {},
+    updatedAt: new Date().toISOString()
+  };
+}
+
+function normalizeState(value) {
+  const fallback = initialState();
+  if (!value || typeof value !== "object") return fallback;
+  const tasks = Array.isArray(value.tasks) && value.tasks.length
+    ? value.tasks.map(normalizeTask)
+    : fallback.tasks;
+  const current = value.current && value.current.date === todayKey
+    ? { date: todayKey, doneIds: Array.isArray(value.current.doneIds) ? value.current.doneIds : [] }
+    : { date: todayKey, doneIds: [] };
+  return {
+    version: 2,
+    tasks,
+    current,
+    days: value.days && typeof value.days === "object" ? value.days : {},
+    updatedAt: value.updatedAt || new Date().toISOString()
+  };
+}
+
+let state = normalizeState(loadJson("tracker-state-v2", null));
+
+function setStorageStatus(message) {
+  if (storageStatus) storageStatus.textContent = message;
+}
+
+function saveToBrowser() {
+  try {
+    localStorage.setItem("tracker-state-v2", JSON.stringify(state));
+    localStorage.setItem("checklist-items", JSON.stringify(state.tasks));
+    localStorage.setItem(`checklist-done-${todayKey}`, JSON.stringify(state.current.doneIds));
+  } catch {}
+}
+
+function openHandleDb() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open("tracker-storage", 1);
+    request.onupgradeneeded = () => {
+      request.result.createObjectStore("handles");
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function idbGet(key) {
+  const db = await openHandleDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("handles", "readonly");
+    const request = tx.objectStore("handles").get(key);
+    request.onsuccess = () => resolve(request.result || null);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function idbSet(key, value) {
+  const db = await openHandleDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("handles", "readwrite");
+    tx.objectStore("handles").put(value, key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function writeFile(directoryHandle, fileName, contents) {
+  const fileHandle = await directoryHandle.getFileHandle(fileName, { create: true });
+  const writable = await fileHandle.createWritable();
+  await writable.write(contents);
+  await writable.close();
+}
+
+async function readDataFile(directoryHandle) {
+  try {
+    const fileHandle = await directoryHandle.getFileHandle("tracker-data.json");
+    const file = await fileHandle.getFile();
+    const text = await file.text();
+    return text.trim() ? JSON.parse(text) : null;
+  } catch (error) {
+    if (error && error.name === "NotFoundError") return null;
+    throw error;
+  }
+}
+
+async function pruneBackups(backupsHandle) {
+  const names = [];
+  for await (const entry of backupsHandle.values()) {
+    if (entry.kind === "file" && entry.name.startsWith("tracker-data-")) {
+      names.push(entry.name);
+    }
+  }
+  names.sort();
+  while (names.length > 30) {
+    await backupsHandle.removeEntry(names.shift());
+  }
+}
+
+async function writeStateToFolder(makeBackup = false) {
+  if (!dataFolderHandle) return;
+  state.updatedAt = new Date().toISOString();
+  const contents = JSON.stringify(state, null, 2);
+
+  if (makeBackup) {
+    const backupsHandle = await dataFolderHandle.getDirectoryHandle("backups", { create: true });
+    await writeFile(backupsHandle, `tracker-data-${todayKey}.json`, contents);
+    await pruneBackups(backupsHandle);
+  }
+
+  await writeFile(dataFolderHandle, "tracker-data.json", contents);
+  setStorageStatus(`Saved to ${dataFolderHandle.name}/tracker-data.json`);
+}
+
+function persist(makeBackup = false) {
+  saveToBrowser();
+  if (storageMode !== "folder" || !dataFolderHandle) {
+    setStorageStatus("Saved in browser storage. Choose a data folder for safer storage.");
+    return Promise.resolve();
+  }
+
+  clearTimeout(saveTimer);
+  return new Promise((resolve) => {
+    saveTimer = setTimeout(() => {
+      writeQueue = writeQueue
+        .then(() => writeStateToFolder(makeBackup))
+        .catch(() => {
+          setStorageStatus("Folder permission needed. Your latest change is saved in browser storage for now.");
+          showStorageSetup("Tracker could not write to the chosen folder. Please choose or allow the folder again.");
+        })
+        .finally(resolve);
+    }, 250);
+  });
+}
+
+function showStorageSetup(note = "") {
+  if (!storageSetup) return;
+  storageSetup.hidden = false;
+  if (storageSetupNote) storageSetupNote.textContent = note;
+  const supportsFolder = "showDirectoryPicker" in window;
+  if (chooseFolderBtn) chooseFolderBtn.disabled = !supportsFolder;
+  if (!supportsFolder && storageSetupNote) {
+    storageSetupNote.textContent =
+      "This browser does not support choosing a data folder. Tracker will use browser storage here; export JSON regularly for backup. Folder storage works best in Chrome on Mac.";
+  }
+}
+
+function hideStorageSetup() {
+  if (storageSetup) storageSetup.hidden = true;
+}
+
+async function connectFolder(directoryHandle, requestPermission = false) {
+  let permission = await directoryHandle.queryPermission({ mode: "readwrite" });
+  if (permission !== "granted" && requestPermission) {
+    permission = await directoryHandle.requestPermission({ mode: "readwrite" });
+  }
+  if (permission !== "granted") {
+    dataFolderHandle = directoryHandle;
+    storageMode = "browser";
+    showStorageSetup("Folder permission is needed before Tracker can save there.");
+    setStorageStatus("Folder permission needed.");
+    return false;
+  }
+
+  dataFolderHandle = directoryHandle;
+  storageMode = "folder";
+  await idbSet("dataFolder", directoryHandle).catch(() => {});
+
+  const existing = await readDataFile(directoryHandle);
+  if (existing) {
+    state = normalizeState(existing);
+  }
+  await writeStateToFolder(false);
+  hideStorageSetup();
+  render();
+  return true;
+}
+
+async function initStorage() {
+  if (!("showDirectoryPicker" in window)) {
+    storageMode = "browser";
+    showStorageSetup();
+    setStorageStatus("Saved in browser storage. Export JSON regularly for backup.");
+    render();
+    return;
+  }
+
+  try {
+    const savedHandle = await idbGet("dataFolder");
+    if (savedHandle) {
+      const connected = await connectFolder(savedHandle, false);
+      if (!connected) render();
+      return;
+    }
+  } catch {}
+
+  storageMode = "browser";
+  showStorageSetup("Choose a folder once. Tracker will create tracker-data.json and backups automatically.");
+  setStorageStatus("Choose a data folder to keep history safe from browser clearing.");
+  render();
+}
+
+if (chooseFolderBtn) {
+  chooseFolderBtn.addEventListener("click", async () => {
+    try {
+      const handle = dataFolderHandle && storageSetupNote.textContent.includes("permission")
+        ? dataFolderHandle
+        : await window.showDirectoryPicker({ mode: "readwrite" });
+      await connectFolder(handle, true);
+    } catch {
+      setStorageStatus("Folder not chosen yet. Tracker is using browser storage for now.");
+    }
+  });
+}
+
+if (useBrowserStorageBtn) {
+  useBrowserStorageBtn.addEventListener("click", () => {
+    storageMode = "browser";
+    hideStorageSetup();
+    saveToBrowser();
+    setStorageStatus("Saved in browser storage. Export JSON regularly for backup.");
+  });
+}
+
+function doneIds() {
+  return state.current.doneIds;
+}
+
+function renderHistory() {
+  const summary7 = window.Routine.summarizeHistory(state.days, todayKey, 7);
+  const summary30 = window.Routine.summarizeHistory(state.days, todayKey, 30);
+  const streak = window.Routine.streak(state.days, todayKey);
+
+  if (streakText) {
+    streakText.textContent = streak ? `${streak} day streak` : "";
+  }
+
+  if (historySummary) {
+    historySummary.innerHTML = "";
+    [
+      [`${summary7.average}%`, `Last 7 days average (${summary7.savedDays} saved)`],
+      [`${summary30.average}%`, `Last 30 days average (${summary30.savedDays} saved)`]
+    ].forEach(([value, label]) => {
+      const box = document.createElement("div");
+      box.className = "summary-box";
+      const strong = document.createElement("strong");
+      strong.textContent = value;
+      const span = document.createElement("span");
+      span.textContent = label;
+      box.append(strong, span);
+      historySummary.appendChild(box);
+    });
+  }
+
+  if (historyList) {
+    historyList.innerHTML = "";
+    const entries = Object.values(state.days).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 14);
+    if (!entries.length) {
+      const empty = document.createElement("p");
+      empty.className = "muted";
+      empty.textContent = "No saved days yet. Tick today's tasks and press Save day tonight.";
+      historyList.appendChild(empty);
+    }
+    entries.forEach((day) => {
+      const row = document.createElement("div");
+      row.className = "history-row";
+      const date = document.createElement("span");
+      date.textContent = new Date(`${day.date}T00:00:00`).toLocaleDateString(undefined, {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+        year: "numeric"
+      });
+      const score = document.createElement("strong");
+      score.textContent = `${day.percent}% (${day.done}/${day.total})`;
+      row.append(date, score);
+      historyList.appendChild(row);
+    });
+  }
+
+  if (consistencyList) {
+    consistencyList.innerHTML = "";
+    window.Routine.taskConsistency(state.tasks, state.days, todayKey, 7).forEach((item) => {
+      const row = document.createElement("div");
+      row.className = "consistency-row";
+      const title = document.createElement("span");
+      title.textContent = item.title;
+      const score = document.createElement("span");
+      score.textContent = item.total ? `done ${item.done} of last ${item.total} saved days` : "no saved days yet";
+      row.append(title, score);
+      consistencyList.appendChild(row);
+    });
+  }
 }
 
 function render() {
   checklistEl.innerHTML = "";
 
-  items.forEach((item) => {
+  state.tasks.forEach((item, index) => {
     const li = document.createElement("li");
-    const isDone = doneIds.includes(item.id);
+    const isDone = doneIds().includes(item.id);
     li.className = isDone ? "done" : "";
 
     const checkbox = document.createElement("input");
@@ -71,10 +443,10 @@ function render() {
     checkbox.checked = isDone;
     checkbox.setAttribute("aria-label", `Mark ${item.title} done`);
     checkbox.addEventListener("change", () => {
-      doneIds = checkbox.checked
-        ? [...new Set([...doneIds, item.id])]
-        : doneIds.filter((id) => id !== item.id);
-      save();
+      state.current.doneIds = checkbox.checked
+        ? [...new Set([...doneIds(), item.id])]
+        : doneIds().filter((id) => id !== item.id);
+      persist();
       render();
     });
 
@@ -86,52 +458,196 @@ function render() {
     time.className = "item-time";
     time.textContent = item.time || "";
     text.append(title, time);
+    if (item.description) {
+      const description = document.createElement("div");
+      description.className = "item-description";
+      description.textContent = item.description;
+      text.appendChild(description);
+    }
 
-    const section = document.createElement("span");
-    section.className = "section";
-    section.textContent = item.section || "Custom";
+    const actions = document.createElement("div");
+    actions.className = "task-actions";
 
-    const deleteBtn = document.createElement("button");
-    deleteBtn.type = "button";
-    deleteBtn.className = "delete-btn";
-    deleteBtn.textContent = "Delete";
-    deleteBtn.addEventListener("click", () => {
-      items = items.filter((candidate) => candidate.id !== item.id);
-      doneIds = doneIds.filter((id) => id !== item.id);
-      save();
+    const upBtn = document.createElement("button");
+    upBtn.type = "button";
+    upBtn.className = "secondary icon-btn";
+    upBtn.textContent = "↑";
+    upBtn.disabled = index === 0;
+    upBtn.setAttribute("aria-label", `Move ${item.title} up`);
+    upBtn.addEventListener("click", () => {
+      state.tasks = window.Routine.moveItem(state.tasks, item.id, -1);
+      persist();
       render();
     });
 
-    li.append(checkbox, text, section, deleteBtn);
+    const downBtn = document.createElement("button");
+    downBtn.type = "button";
+    downBtn.className = "secondary icon-btn";
+    downBtn.textContent = "↓";
+    downBtn.disabled = index === state.tasks.length - 1;
+    downBtn.setAttribute("aria-label", `Move ${item.title} down`);
+    downBtn.addEventListener("click", () => {
+      state.tasks = window.Routine.moveItem(state.tasks, item.id, 1);
+      persist();
+      render();
+    });
+
+    const editBtn = document.createElement("button");
+    editBtn.type = "button";
+    editBtn.className = "secondary";
+    editBtn.textContent = "Edit";
+    editBtn.addEventListener("click", () => {
+      editingId = editingId === item.id ? null : item.id;
+      render();
+    });
+
+    actions.append(upBtn, downBtn, editBtn);
+    li.append(checkbox, text, actions);
+
+    if (editingId === item.id) {
+      const form = document.createElement("form");
+      form.className = "edit-form";
+
+      const titleInput = document.createElement("input");
+      titleInput.type = "text";
+      titleInput.value = item.title;
+      titleInput.required = true;
+      titleInput.setAttribute("aria-label", "Task title");
+
+      const timeInput = document.createElement("input");
+      timeInput.type = "text";
+      timeInput.value = item.time || "";
+      timeInput.placeholder = "Time (optional)";
+      timeInput.setAttribute("aria-label", "Task time");
+
+      const descriptionInput = document.createElement("textarea");
+      descriptionInput.value = item.description || "";
+      descriptionInput.placeholder = "Description (optional)";
+      descriptionInput.rows = 2;
+      descriptionInput.setAttribute("aria-label", "Task description");
+
+      const editActions = document.createElement("div");
+      editActions.className = "edit-actions";
+
+      const saveBtn = document.createElement("button");
+      saveBtn.type = "submit";
+      saveBtn.textContent = "Save";
+
+      const cancelBtn = document.createElement("button");
+      cancelBtn.type = "button";
+      cancelBtn.className = "secondary";
+      cancelBtn.textContent = "Cancel";
+      cancelBtn.addEventListener("click", () => {
+        editingId = null;
+        render();
+      });
+
+      const deleteBtn = document.createElement("button");
+      deleteBtn.type = "button";
+      deleteBtn.className = "danger-btn";
+      deleteBtn.textContent = "Delete task";
+      deleteBtn.addEventListener("click", () => {
+        if (!window.confirm(`Delete "${item.title}"? Saved history will not change.`)) return;
+        state.tasks = state.tasks.filter((candidate) => candidate.id !== item.id);
+        state.current.doneIds = doneIds().filter((id) => id !== item.id);
+        editingId = null;
+        persist();
+        render();
+      });
+
+      editActions.append(saveBtn, cancelBtn, deleteBtn);
+      form.append(titleInput, timeInput, descriptionInput, editActions);
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const nextTitle = titleInput.value.trim();
+        if (!nextTitle) return;
+        item.title = nextTitle;
+        item.time = timeInput.value.trim();
+        item.description = descriptionInput.value.trim();
+        editingId = null;
+        persist();
+        render();
+      });
+      li.appendChild(form);
+    }
+
     checklistEl.appendChild(li);
   });
 
-  const result = window.Routine.progress(items, doneIds);
+  const result = window.Routine.progress(state.tasks, doneIds());
   progressFill.style.width = `${result.percent}%`;
   progressText.textContent = `${result.done} of ${result.total} done (${result.percent}%)`;
+  renderHistory();
 }
 
 addForm.addEventListener("submit", (event) => {
   event.preventDefault();
   const title = document.querySelector("#newTitle").value.trim();
   const time = document.querySelector("#newTime").value.trim();
+  const description = document.querySelector("#newDescription").value.trim();
   if (!title) return;
 
-  items.push({
+  state.tasks.push({
     id: `custom-${Date.now()}`,
     title,
     time,
-    section: "Custom"
+    description
   });
   addForm.reset();
-  save();
+  persist();
   render();
 });
 
-resetBtn.addEventListener("click", () => {
-  doneIds = [];
-  save();
+saveDayBtn.addEventListener("click", async () => {
+  state.days[todayKey] = window.Routine.createSnapshot(
+    todayKey,
+    state.tasks,
+    doneIds(),
+    new Date().toISOString()
+  );
+  await persist(true);
   render();
+  setStorageStatus(
+    storageMode === "folder" && dataFolderHandle
+      ? `Day saved to ${dataFolderHandle.name}/tracker-data.json`
+      : "Day saved in browser storage. Export JSON regularly for backup."
+  );
+});
+
+function downloadFile(fileName, contents, type) {
+  const blob = new Blob([contents], { type });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+exportCsvBtn.addEventListener("click", () => {
+  downloadFile(`tracker-history-${todayKey}.csv`, window.Routine.buildCsv(state.days), "text/csv;charset=utf-8");
+});
+
+exportJsonBtn.addEventListener("click", () => {
+  downloadFile(`tracker-backup-${todayKey}.json`, JSON.stringify(state, null, 2), "application/json;charset=utf-8");
+});
+
+importJsonInput.addEventListener("change", async () => {
+  const file = importJsonInput.files && importJsonInput.files[0];
+  if (!file) return;
+  try {
+    const imported = JSON.parse(await file.text());
+    state = normalizeState(imported);
+    editingId = null;
+    await persist(true);
+    render();
+    setStorageStatus("Tracker data imported successfully.");
+  } catch {
+    setStorageStatus("Import failed. Please choose a valid Tracker JSON backup.");
+  } finally {
+    importJsonInput.value = "";
+  }
 });
 
 render();
+initStorage();

@@ -1,5 +1,9 @@
 # Tracker
 
+**Live app:** https://ndyashashwini.github.io/tracker/
+
+**Repository:** https://github.com/ndyashashwini/tracker
+
 A small daily-routine checklist app, made as a friendly project for practising DevOps.
 
 Routine included:
@@ -26,6 +30,9 @@ The deployed site is also an installable web app. Install it or add it to the ho
 ├── app.js                    # Browser checklist logic
 ├── routine.js                # Routine data + progress calculation
 ├── styles.css                # Styling
+├── manifest.webmanifest      # Installable app name, icon, standalone mode
+├── service-worker.js         # Offline cache and update handling
+├── icons/                    # App icons
 ├── test/routine.test.js      # Node tests
 ├── Dockerfile
 ├── docker-compose.yml
@@ -54,16 +61,16 @@ curl http://localhost:8080/health
 
 ## 2. Push it to GitHub
 
-Create an empty repository on GitHub first, for example `everyday-life-checklist`. Do not add a README there, because this project already has one.
+Create an empty repository on GitHub first, for example `tracker`. Do not add a README there, because this project already has one.
 
 Then, inside this folder:
 
 ```bash
 git init
 git add .
-git commit -m "Add everyday life checklist app"
+git commit -m "Add Tracker app"
 git branch -M main
-git remote add origin https://github.com/YOUR_GITHUB_USERNAME/everyday-life-checklist.git
+git remote add origin https://github.com/YOUR_GITHUB_USERNAME/tracker.git
 git push -u origin main
 ```
 
@@ -74,8 +81,8 @@ After the push, open the **Actions** tab in GitHub. The CI workflow runs the tes
 ## 3. Run with Docker
 
 ```bash
-docker build -t everyday-life-checklist .
-docker run --rm -p 8080:8080 everyday-life-checklist
+docker build -t tracker .
+docker run --rm -p 8080:8080 tracker
 ```
 
 Open <http://localhost:8080>.
@@ -112,14 +119,14 @@ docker compose down
 
 This repository is set up so the app works from GitHub, not only locally.
 
-1. Push the code to a **public** GitHub repository named `everyday-life-checklist`.
+1. Push the code to a **public** GitHub repository named `tracker`.
 2. In the repository, open **Settings → Pages**.
 3. Under **Build and deployment**, set **Source** to **GitHub Actions**.
 4. Open the **Actions** tab. If the first “Deploy to GitHub Pages” run failed before Pages was enabled, open that workflow and choose **Run workflow**, or push another commit.
 5. When the deploy job is green, open:
 
    ```text
-   https://YOUR_GITHUB_USERNAME.github.io/everyday-life-checklist/
+   https://YOUR_GITHUB_USERNAME.github.io/tracker/
    ```
 
 How it works: on every push to `main`, GitHub Actions checks out the repo, sets up Node, runs `npm test`, runs `npm run build` to create the static site in `dist/`, uploads that as a Pages artifact, and deploys it. The `dist/` folder and `node_modules/` are not committed; the pipeline recreates them.

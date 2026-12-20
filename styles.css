@@ -65,6 +65,13 @@ h2 { margin: 0 0 14px; }
   box-shadow: 0 8px 20px rgba(47, 125, 91, .22);
 }
 
+.install-status {
+  margin: 4px 0 18px;
+  color: var(--accent);
+  font-size: .92rem;
+  font-weight: 650;
+}
+
 .card {
   background: var(--card);
   border: 1px solid var(--border);
@@ -145,4 +152,53 @@ footer { color: var(--muted); text-align: center; margin-top: 24px; line-height:
   form { grid-template-columns: 1fr; }
   .checklist li { grid-template-columns: auto 1fr auto; }
   .section { display: none; }
+}
+
+.muted { color: var(--muted); line-height: 1.5; }
+.storage-setup p { line-height: 1.55; }
+.button-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.storage-status { color: var(--muted); font-size: .92rem; margin: 14px 0 0; }
+.item-description { color: var(--muted); font-size: .92rem; line-height: 1.4; margin-top: 3px; white-space: pre-wrap; }
+.task-actions { display: flex; gap: 6px; align-items: center; }
+.icon-btn { padding: 7px 10px; }
+.edit-form { display: grid; gap: 9px; grid-column: 1 / -1; }
+.edit-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.danger-btn { background: transparent; color: #a33b32; border: 1px solid #e5c4c0; }
+textarea {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  font: inherit;
+  background: white;
+  resize: vertical;
+}
+form textarea { grid-column: 1 / -1; }
+.streak { color: var(--accent); font-weight: 750; }
+.history-summary { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 14px; }
+.summary-box { background: var(--accent-soft); border-radius: 14px; padding: 12px; }
+.summary-box strong { display: block; font-size: 1.25rem; }
+.summary-box span { color: var(--muted); font-size: .9rem; }
+.history-row, .consistency-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 9px 0;
+  border-top: 1px solid var(--border);
+}
+.history-row:first-child, .consistency-row:first-child { border-top: 0; }
+.consistency-row span:last-child { color: var(--muted); white-space: nowrap; }
+.export-row { margin-top: 16px; }
+.import-label {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 10px 16px;
+  color: var(--muted);
+  font-weight: 700;
+  cursor: pointer;
+}
+@media (max-width: 620px) {
+  .checklist li { grid-template-columns: auto 1fr auto; }
+  .task-actions { flex-direction: column; }
+  .history-summary { grid-template-columns: 1fr; }
 }
