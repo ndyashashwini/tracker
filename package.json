@@ -1,0 +1,1 @@
+{"description":"A daily routine checklist app for DevOps practice","engines":{"node":">=20"},"license":"MIT","main":"server.js","name":"everyday-life-checklist","scripts":{"build":"node scripts/build-static.js","start":"node server.js","test":"node --test"},"version":"1.0.0"}
