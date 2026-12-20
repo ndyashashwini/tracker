@@ -87,6 +87,11 @@ test("templates remove subtitle, reset, and section labels", () => {
   assert.doesNotMatch(appScript, /upBtn|downBtn|Move .* up|Move .* down/);
   assert.match(appScript, /const siblings =/);
   const styles = fs.readFileSync(path.join(root, "styles.css"), "utf8");
-  assert.match(styles, /Anime 3D polish/);
+  assert.match(styles, /Calm 3D polish/);
+  assert.match(styles, /html\[data-theme="dark"\]/);
+  assert.match(buildScript, /Check for update/);
+  assert.match(buildScript, /Dark mode/);
+  assert.match(appScript, /New version available/);
+  assert.match(appScript, /tracker-theme/);
   assert.match(styles, /\.checklist li\.dragging \{[^}]*pointer-events: auto/s);
 });

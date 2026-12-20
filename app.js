@@ -18,6 +18,38 @@ const streakText = document.querySelector("#streakText");
 const exportCsvBtn = document.querySelector("#exportCsvBtn");
 const exportJsonBtn = document.querySelector("#exportJsonBtn");
 const importJsonInput = document.querySelector("#importJsonInput");
+const updateAppBtn = document.querySelector("#updateAppBtn");
+const themeBtn = document.querySelector("#themeBtn");
+const updateStatus = document.querySelector("#updateStatus");
+let serviceWorkerRegistration = null;
+let updateAvailable = false;
+
+function applyTheme(theme) {
+  const nextTheme = theme === "dark" ? "dark" : "light";
+  document.documentElement.dataset.theme = nextTheme;
+  if (themeBtn) themeBtn.textContent = nextTheme === "dark" ? "Light mode" : "Dark mode";
+  try {
+    localStorage.setItem("tracker-theme", nextTheme);
+  } catch {}
+}
+
+applyTheme(localStorage.getItem("tracker-theme") || "light");
+
+if (themeBtn) {
+  themeBtn.addEventListener("click", () => {
+    applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+  });
+}
+
+function setUpdateStatus(message) {
+  if (updateStatus) updateStatus.textContent = message;
+}
+
+function markUpdateAvailable() {
+  updateAvailable = true;
+  if (updateAppBtn) updateAppBtn.textContent = "New version available — Update app";
+  setUpdateStatus("A new Tracker version is ready.");
+}
 
 let installPrompt = null;
 let editingId = null;
@@ -87,8 +119,65 @@ async function detectInstalledApp() {
 detectInstalledApp();
 
 if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./service-worker.js?v=20261221-8").catch(() => {});
+  let refreshingForUpdate = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (refreshingForUpdate) return;
+    refreshingForUpdate = true;
+    window.location.reload();
+  });
+
+  window.addEventListener("load", async () => {
+    try {
+      serviceWorkerRegistration = await navigator.serviceWorker.register(
+        "./service-worker.js?v=20261221-9"
+      );
+      if (serviceWorkerRegistration.waiting && navigator.serviceWorker.controller) {
+        markUpdateAvailable();
+      }
+      serviceWorkerRegistration.addEventListener("updatefound", () => {
+        const worker = serviceWorkerRegistration.installing;
+        if (!worker) return;
+        worker.addEventListener("statechange", () => {
+          if (worker.state === "installed" && navigator.serviceWorker.controller) {
+            markUpdateAvailable();
+          }
+        });
+      });
+    } catch {}
+  });
+}
+
+if (updateAppBtn) {
+  updateAppBtn.addEventListener("click", async () => {
+    if (!("serviceWorker" in navigator)) {
+      setUpdateStatus("App updates are not supported in this browser.");
+      return;
+    }
+    updateAppBtn.disabled = true;
+    setUpdateStatus("Checking for a new version…");
+    try {
+      if (!serviceWorkerRegistration) {
+        serviceWorkerRegistration = await navigator.serviceWorker.getRegistration();
+      }
+      if (serviceWorkerRegistration) {
+        await serviceWorkerRegistration.update();
+      }
+      const waitingWorker = serviceWorkerRegistration?.waiting;
+      if (waitingWorker || updateAvailable) {
+        setUpdateStatus("Updating Tracker…");
+        if (waitingWorker) {
+          waitingWorker.postMessage({ type: "SKIP_WAITING" });
+        } else {
+          window.location.reload();
+        }
+      } else {
+        setUpdateStatus("Tracker is up to date.");
+      }
+    } catch {
+      setUpdateStatus("Could not check for update. Please try again when online.");
+    } finally {
+      updateAppBtn.disabled = false;
+    }
   });
 }
 

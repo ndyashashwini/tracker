@@ -18,7 +18,7 @@ const page = `<!DOCTYPE html>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="64x64" href="./icons/favicon.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="./styles.css?v=20261221-8" />
+  <link rel="stylesheet" href="./styles.css?v=20261221-9" />
 </head>
 <body>
   <main class="app">
@@ -31,6 +31,11 @@ const page = `<!DOCTYPE html>
       </div>
       <button id="installBtn" class="install-btn" type="button" hidden>Install app</button>
       <p id="installStatus" class="install-status" hidden>✓ Tracker is already installed on this device.</p>
+      <div class="app-actions">
+        <button id="updateAppBtn" class="secondary" type="button">Check for update</button>
+        <button id="themeBtn" class="secondary" type="button">Dark mode</button>
+      </div>
+      <p id="updateStatus" class="update-status" role="status"></p>
     </header>
 
     <section id="storageSetup" class="card storage-setup" hidden>
@@ -82,8 +87,8 @@ const page = `<!DOCTYPE html>
     <footer>Deployed with GitHub Actions to GitHub Pages. Your ticks are saved in this browser.</footer>
   </main>
 
-  <script src="./routine.js?v=20261221-8"></script>
-  <script src="./app.js?v=20261221-8"></script>
+  <script src="./routine.js?v=20261221-9"></script>
+  <script src="./app.js?v=20261221-9"></script>
 </body>
 </html>
 `;

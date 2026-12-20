@@ -31,6 +31,11 @@ const page = `<!DOCTYPE html>
       </div>
       <button id="installBtn" class="install-btn" type="button" hidden>Install app</button>
       <p id="installStatus" class="install-status" hidden>✓ Tracker is already installed on this device.</p>
+      <div class="app-actions">
+        <button id="updateAppBtn" class="secondary" type="button">Check for update</button>
+        <button id="themeBtn" class="secondary" type="button">Dark mode</button>
+      </div>
+      <p id="updateStatus" class="update-status" role="status"></p>
     </header>
 
     <section id="storageSetup" class="card storage-setup" hidden>

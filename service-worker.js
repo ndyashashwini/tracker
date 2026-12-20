@@ -1,4 +1,4 @@
-const CACHE_NAME = "tracker-v8";
+const CACHE_NAME = "tracker-v9";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -43,4 +43,10 @@ self.addEventListener("fetch", (event) => {
         caches.match(event.request).then((cached) => cached || caches.match("./index.html"))
       )
   );
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
 });
