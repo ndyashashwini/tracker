@@ -88,7 +88,7 @@ detectInstalledApp();
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./service-worker.js?v=20261221-7").catch(() => {});
+    navigator.serviceWorker.register("./service-worker.js?v=20261221-8").catch(() => {});
   });
 }
 
@@ -491,10 +491,14 @@ function render() {
       dragHandle.setPointerCapture(event.pointerId);
 
       const onPointerMove = (moveEvent) => {
-        const target = document
-          .elementFromPoint(moveEvent.clientX, moveEvent.clientY)
-          ?.closest("li[data-task-id]");
-        if (!target || target === li || !checklistEl.contains(target)) return;
+        moveEvent.preventDefault();
+        const siblings = [...checklistEl.querySelectorAll("li[data-task-id]")]
+          .filter((element) => element !== li);
+        const target = siblings.find((element) => {
+          const rect = element.getBoundingClientRect();
+          return moveEvent.clientY >= rect.top && moveEvent.clientY <= rect.bottom;
+        });
+        if (!target) return;
         const rect = target.getBoundingClientRect();
         const insertAfter = moveEvent.clientY > rect.top + rect.height / 2;
         checklistEl.insertBefore(li, insertAfter ? target.nextSibling : target);

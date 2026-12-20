@@ -1,4 +1,4 @@
-const CACHE_NAME = "tracker-v7";
+const CACHE_NAME = "tracker-v8";
 const APP_SHELL = [
   "./",
   "./index.html",
