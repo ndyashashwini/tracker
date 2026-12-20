@@ -18,7 +18,7 @@ const page = `<!DOCTYPE html>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="64x64" href="./icons/favicon.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=20261221-6" />
 </head>
 <body>
   <main class="app">
@@ -82,8 +82,8 @@ const page = `<!DOCTYPE html>
     <footer>Deployed with GitHub Actions to GitHub Pages. Your ticks are saved in this browser.</footer>
   </main>
 
-  <script src="./routine.js"></script>
-  <script src="./app.js"></script>
+  <script src="./routine.js?v=20261221-6"></script>
+  <script src="./app.js?v=20261221-6"></script>
 </body>
 </html>
 `;
