@@ -15,10 +15,22 @@
     { id: "shopping", icon: "🛒", label: "Shopping" }
   ];
 
-  const APP_VERSION = "20261221-21";
+  const APP_VERSION = "20261221-22";
   // One shared list: the website landing page and the in-app What's new
   // both read VERSION_HISTORY, so they can never disagree.
   const VERSION_HISTORY = [
+    {
+      version: "20261221-22",
+      title: "History charts, Excel download + folder location",
+      changes: [
+        "Saved status shows only at the top, with no duplicate line at the bottom",
+        "Save day is on Today, Study, and Outing plan; one tap saves the full day for all pages",
+        "History has Today and Study dropdowns with daily, weekly, and monthly donut charts; Today opens by default and Outing plan data still saves quietly in the background",
+        "Download Excel gives one file with Today, Study, and Outing plan sheets from Profile → Data & Backup only; no CSV or duplicate backup controls",
+        "Profile → Data & Backup shows the database folder name and Connected / Not chosen / Permission needed status, with Update folder location always visible",
+        "Save day and Backup now ask to choose a database folder first if none is connected; normal ticks are not blocked"
+      ]
+    },
     {
       version: "20261221-21",
       title: "Outing plan + Budget connector",
@@ -26,10 +38,7 @@
         "Life page is now Outing plan everywhere, with the same UI and task bubbles",
         "Tab symbols are 📅 Today, 📚 Study, a small map-and-location-drop Outing plan icon, and 📊 History; the History heading is 🕰️📊 History",
         "A small Budget app connector sits near the Outing plan heading, grey for now until the Budget app link is ready",
-        "No expenses or amount fields inside Tracker; Budget stays a separate app",
-        "Save day is on Today, Study, and Outing plan; one tap saves the full day for all pages",
-        "History has Today and Study dropdowns with daily, weekly, and monthly donut charts; Outing plan data still saves quietly in the background",
-        "Download Excel gives one file with Today, Study, and Outing plan sheets from Profile → Data & Backup only; no CSV or duplicate backup controls"
+        "No expenses or amount fields inside Tracker; Budget stays a separate app"
       ]
     },
     {

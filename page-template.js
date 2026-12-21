@@ -1,4 +1,4 @@
-function renderPage({ assetBase = "./", assetVersion = "20261221-21", footer = "" } = {}) {
+function renderPage({ assetBase = "./", assetVersion = "20261221-22", footer = "" } = {}) {
   const asset = (file) => `${assetBase}${file}?v=${assetVersion}`;
   return `<!DOCTYPE html>
 <html lang="en" data-theme="light">
@@ -76,7 +76,7 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-21", footer = "
 
     <section class="landing-card" aria-labelledby="landingVersionsTitle">
       <h2 id="landingVersionsTitle">Version history</h2>
-      <p class="muted">Latest version <strong>20261221-21</strong>. Tap a version to open or close what changed.</p>
+      <p class="muted">Latest version <strong>20261221-22</strong>. Tap a version to open or close what changed.</p>
       <div id="landingVersionHistory" class="version-history"></div>
     </section>
   </main>
@@ -339,6 +339,12 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-21", footer = "
       <div class="settings-section">
         <h3>Data &amp; Backup</h3>
         <p class="muted settings-note">Your TrackerData folder, Save day history, and last saved status stay as they are. Download Excel has Today, Study, and Outing plan sheets. Backup and download controls are here only.</p>
+        <h4 class="settings-subheading">Database folder</h4>
+        <p id="folderLocationStatus" class="muted settings-note" role="status">📁 Folder location: <strong id="folderLocationName">Not chosen</strong> · <span id="folderLocationState">Not chosen</span></p>
+        <p id="folderLocationNote" class="muted settings-note">Tracker can show the folder name only, not the full path. Updating the location copies current data to the new folder; the old folder stays untouched.</p>
+        <div class="button-row">
+          <button id="updateFolderLocationBtn" class="secondary" type="button">Update folder location</button>
+        </div>
         <h4 class="settings-subheading">Backup before sync</h4>
         <p class="muted settings-note">Make a backup before future Firebase sync. Backup now downloads JSON and also saves a dated folder backup if your TrackerData folder is connected.</p>
         <div class="button-row">
@@ -361,7 +367,7 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-21", footer = "
         <p id="updateStatus" class="update-status" role="status">Checking for updates…</p>
         <p id="updateLastChecked" class="muted settings-note"></p>
         <p class="muted settings-note">Tracker also checks automatically when the app opens, when you return to it, and when you are back online. It does not keep checking periodically.</p>
-        <p class="muted settings-note">Tracker version <span id="appVersion">20261221-21</span></p>
+        <p class="muted settings-note">Tracker version <span id="appVersion">20261221-22</span></p>
         <h4 class="settings-subheading">Version history</h4>
         <div id="settingsVersionHistory" class="version-history version-history-compact"></div>
       </div>
@@ -389,6 +395,17 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-21", footer = "
       <div class="button-row update-popup-actions">
         <button id="updateNowBtn" type="button">Update now</button>
         <button id="updateLaterBtn" class="secondary" type="button">Later</button>
+      </div>
+    </section>
+  </div>
+
+  <div id="folderRequiredOverlay" class="settings-overlay update-popup-overlay" hidden>
+    <section class="settings-panel update-popup-panel" role="dialog" aria-modal="true" aria-labelledby="folderRequiredTitle" aria-describedby="folderRequiredText">
+      <h2 id="folderRequiredTitle">📁 Choose data folder</h2>
+      <p id="folderRequiredText">Can’t save data without database folder.</p>
+      <div class="button-row update-popup-actions">
+        <button id="folderRequiredChooseBtn" type="button">Choose folder</button>
+        <button id="folderRequiredCancelBtn" class="secondary" type="button">Cancel</button>
       </div>
     </section>
   </div>

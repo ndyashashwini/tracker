@@ -39,6 +39,14 @@ const storageSetup = document.querySelector("#storageSetup");
 const storageSetupNote = document.querySelector("#storageSetupNote");
 const chooseFolderBtn = document.querySelector("#chooseFolderBtn");
 const useBrowserStorageBtn = document.querySelector("#useBrowserStorageBtn");
+const folderLocationName = document.querySelector("#folderLocationName");
+const folderLocationState = document.querySelector("#folderLocationState");
+const folderLocationNote = document.querySelector("#folderLocationNote");
+const updateFolderLocationBtn = document.querySelector("#updateFolderLocationBtn");
+const folderRequiredOverlay = document.querySelector("#folderRequiredOverlay");
+const folderRequiredText = document.querySelector("#folderRequiredText");
+const folderRequiredChooseBtn = document.querySelector("#folderRequiredChooseBtn");
+const folderRequiredCancelBtn = document.querySelector("#folderRequiredCancelBtn");
 const historyAccordion = document.querySelector("#historyAccordion");
 const streakText = document.querySelector("#streakText");
 const downloadExcelBtn = document.querySelector("#downloadExcelBtn");
@@ -275,6 +283,8 @@ const isLandingPage = document.documentElement.dataset.surface === "landing";
 let isStandaloneApp = !isLandingPage;
 let dataFolderHandle = null;
 let storageMode = "browser";
+let folderStatus = "not-chosen"; // connected | not-chosen | permission-needed | unsupported
+let pendingFolderAction = null;
 let saveTimer = null;
 let writeQueue = Promise.resolve();
 let pendingBackup = false;
@@ -995,7 +1005,9 @@ function persist(makeBackup = false) {
           setStorageStatus(browserSaved
             ? `⚠ Folder save failed · saved in browser storage · ${formatSaveTime()}`
             : "⚠ Folder save failed and browser storage is unavailable. Export JSON for backup.");
-          showStorageSetup("Tracker could not write to the chosen folder. Please choose or allow the folder again.");
+          folderStatus = "permission-needed";
+          storageMode = "browser";
+          updateFolderLocationUi();
           return { ok: false, mode: "folder" };
         })
         .then((result) => resolvers.forEach((resolver) => resolver(result)));
@@ -1003,23 +1015,53 @@ function persist(makeBackup = false) {
   });
 }
 
+function folderPickerSupported() {
+  return "showDirectoryPicker" in window;
+}
+
+function updateFolderLocationUi() {
+  const supported = folderPickerSupported();
+  if (!supported && folderStatus !== "connected") folderStatus = "unsupported";
+  if (folderLocationName) {
+    folderLocationName.textContent = dataFolderHandle ? dataFolderHandle.name : "Not chosen";
+  }
+  if (folderLocationState) {
+    folderLocationState.textContent =
+      folderStatus === "connected" ? "Connected ✓" :
+      folderStatus === "permission-needed" ? "Permission needed" :
+      folderStatus === "unsupported" ? "Folder picker not supported here" :
+      "Not chosen";
+  }
+  if (folderLocationNote) {
+    folderLocationNote.textContent = supported
+      ? "Tracker can show the folder name only, not the full path. Updating the location copies current data to the new folder; the old folder stays untouched."
+      : "This device/browser does not support choosing a data folder. Use Backup now or Download Excel here; folder storage works best in Chrome on Mac.";
+  }
+  if (updateFolderLocationBtn) {
+    updateFolderLocationBtn.disabled = !supported;
+    updateFolderLocationBtn.title = supported ? "" : "Folder picker is not supported on this device/browser";
+  }
+  if (chooseFolderBtn) chooseFolderBtn.disabled = !supported;
+}
+
 function showStorageSetup(note = "") {
-  if (!storageSetup) return;
+  // First-open banner only when no folder has been chosen. Once a folder
+  // exists, Data & Backup is the single place to see/update its location.
+  if (!storageSetup || dataFolderHandle) return;
   storageSetup.hidden = false;
   if (storageSetupNote) storageSetupNote.textContent = note;
-  const supportsFolder = "showDirectoryPicker" in window;
-  if (chooseFolderBtn) chooseFolderBtn.disabled = !supportsFolder;
-  if (!supportsFolder && storageSetupNote) {
+  if (!folderPickerSupported() && storageSetupNote) {
     storageSetupNote.textContent =
-      "This browser does not support choosing a data folder. Tracker will use browser storage here; export JSON regularly for backup. Folder storage works best in Chrome on Mac.";
+      "This browser does not support choosing a data folder. Tracker will use browser storage here; use Backup now or Download Excel regularly. Folder storage works best in Chrome on Mac.";
   }
+  updateFolderLocationUi();
 }
 
 function hideStorageSetup() {
   if (storageSetup) storageSetup.hidden = true;
 }
 
-async function connectFolder(directoryHandle, requestPermission = false) {
+async function connectFolder(directoryHandle, requestPermission = false, options = {}) {
   let permission = await directoryHandle.queryPermission({ mode: "readwrite" });
   if (permission !== "granted" && requestPermission) {
     permission = await directoryHandle.requestPermission({ mode: "readwrite" });
@@ -1027,29 +1069,132 @@ async function connectFolder(directoryHandle, requestPermission = false) {
   if (permission !== "granted") {
     dataFolderHandle = directoryHandle;
     storageMode = "browser";
-    showStorageSetup("Folder permission is needed before Tracker can save there.");
+    folderStatus = "permission-needed";
+    hideStorageSetup();
+    updateFolderLocationUi();
     setStorageStatus("⚠ Folder permission needed. Latest data is in browser storage for now.");
     return false;
   }
+  const previousHandle = dataFolderHandle;
   dataFolderHandle = directoryHandle;
   storageMode = "folder";
+  folderStatus = "connected";
   await idbSet("dataFolder", directoryHandle).catch(() => {});
-  const existing = await readDataFile(directoryHandle);
-  if (existing) state = normalizeState(existing);
+  if (!options.preserveCurrentState) {
+    const existing = await readDataFile(directoryHandle);
+    if (existing) state = normalizeState(existing);
+  }
   applySettings();
+  // Immediate save: for an updated location this copies current data into
+  // the new folder. The previous folder is never written or deleted here.
   await writeStateToFolder(false);
+  if (options.preserveCurrentState && previousHandle && previousHandle !== directoryHandle) {
+    setStorageStatus(`💾 Saved to ${directoryHandle.name} · ${formatSaveTime()}`);
+  }
   hideStorageSetup();
+  updateFolderLocationUi();
   render();
   return true;
 }
 
-async function initStorage() {
-  if (!("showDirectoryPicker" in window)) {
+async function chooseFolder({ preserveCurrentState = false, reusePermissionHandle = false } = {}) {
+  if (!folderPickerSupported()) {
+    folderStatus = "unsupported";
+    updateFolderLocationUi();
+    return false;
+  }
+  try {
+    const handle = reusePermissionHandle && dataFolderHandle && folderStatus === "permission-needed"
+      ? dataFolderHandle
+      : await window.showDirectoryPicker({ mode: "readwrite" });
+    return await connectFolder(handle, true, { preserveCurrentState });
+  } catch {
+    updateFolderLocationUi();
+    setStorageStatus(dataFolderHandle
+      ? "Folder location not changed."
+      : "Folder not chosen yet. Tracker is using browser storage for now.");
+    return false;
+  }
+}
+
+function closeFolderRequiredPopup() {
+  if (folderRequiredOverlay) folderRequiredOverlay.hidden = true;
+  pendingFolderAction = null;
+}
+
+function showFolderRequiredPopup(action) {
+  pendingFolderAction = action;
+  const supported = folderPickerSupported();
+  if (folderRequiredText) {
+    folderRequiredText.textContent = supported
+      ? "Can’t save data without database folder."
+      : "This device/browser cannot choose a database folder. You can continue with browser storage / downloaded backup here, or use Chrome on Mac for folder storage.";
+  }
+  if (folderRequiredChooseBtn) {
+    folderRequiredChooseBtn.textContent = supported ? "Choose folder" : "Continue";
+  }
+  if (folderRequiredOverlay) folderRequiredOverlay.hidden = false;
+  if (folderRequiredChooseBtn) folderRequiredChooseBtn.focus();
+}
+
+// Returns true when the action may proceed. Save day / Backup now are
+// gated; ordinary ticks never call this, so they are not blocked.
+async function ensureFolderForSave(action) {
+  if (!folderPickerSupported()) {
+    folderStatus = "unsupported";
+    updateFolderLocationUi();
+    return new Promise((resolve) => {
+      showFolderRequiredPopup(async () => resolve(true));
+      const cancel = () => resolve(false);
+      if (folderRequiredCancelBtn) folderRequiredCancelBtn.onclick = () => { closeFolderRequiredPopup(); cancel(); };
+    });
+  }
+  if (storageMode === "folder" && dataFolderHandle) {
+    try {
+      const permission = await dataFolderHandle.queryPermission({ mode: "readwrite" });
+      if (permission === "granted") {
+        folderStatus = "connected";
+        updateFolderLocationUi();
+        return true;
+      }
+    } catch {}
+    folderStatus = "permission-needed";
     storageMode = "browser";
+    updateFolderLocationUi();
+  }
+  return new Promise((resolve) => {
+    showFolderRequiredPopup(async () => {
+      const connected = await chooseFolder({ preserveCurrentState: true, reusePermissionHandle: true });
+      resolve(Boolean(connected));
+    });
+    if (folderRequiredCancelBtn) {
+      folderRequiredCancelBtn.onclick = () => { closeFolderRequiredPopup(); resolve(false); };
+    }
+  });
+}
+
+if (folderRequiredChooseBtn) {
+  folderRequiredChooseBtn.addEventListener("click", async () => {
+    const action = pendingFolderAction;
+    closeFolderRequiredPopup();
+    if (action) await action();
+  });
+}
+if (folderRequiredOverlay) {
+  folderRequiredOverlay.addEventListener("click", (event) => {
+    if (event.target === folderRequiredOverlay && folderRequiredCancelBtn) folderRequiredCancelBtn.click();
+  });
+}
+
+async function initStorage() {
+  if (!folderPickerSupported()) {
+    storageMode = "browser";
+    folderStatus = "unsupported";
     showStorageSetup();
+    updateFolderLocationUi();
     setStorageStatus(saveToBrowser()
       ? `💾 Saved in browser storage · ${formatSaveTime()}`
-      : "⚠ Browser storage unavailable. Export JSON regularly for backup.");
+      : "⚠ Browser storage unavailable. Use Backup now or Download Excel regularly.");
     render();
     return;
   }
@@ -1058,11 +1203,14 @@ async function initStorage() {
     if (savedHandle) {
       const connected = await connectFolder(savedHandle, false);
       if (!connected) render();
+      updateFolderLocationUi();
       return;
     }
   } catch {}
   storageMode = "browser";
+  folderStatus = "not-chosen";
   showStorageSetup("Choose a folder once. Tracker will create tracker-data.json and backups automatically.");
+  updateFolderLocationUi();
   setStorageStatus(saveToBrowser()
     ? `💾 Saved in browser storage · ${formatSaveTime()} · choose a folder for safer storage`
     : "⚠ Browser storage unavailable. Choose a data folder to keep history safe.");
@@ -1070,25 +1218,22 @@ async function initStorage() {
 }
 
 if (chooseFolderBtn) {
-  chooseFolderBtn.addEventListener("click", async () => {
-    try {
-      const handle = dataFolderHandle && storageSetupNote.textContent.includes("permission")
-        ? dataFolderHandle
-        : await window.showDirectoryPicker({ mode: "readwrite" });
-      await connectFolder(handle, true);
-    } catch {
-      setStorageStatus("Folder not chosen yet. Tracker is using browser storage for now.");
-    }
-  });
+  chooseFolderBtn.addEventListener("click", () => chooseFolder());
+}
+if (updateFolderLocationBtn) {
+  updateFolderLocationBtn.addEventListener("click", () =>
+    chooseFolder({ preserveCurrentState: true, reusePermissionHandle: false }));
 }
 
 if (useBrowserStorageBtn) {
   useBrowserStorageBtn.addEventListener("click", () => {
     storageMode = "browser";
+    if (!dataFolderHandle) folderStatus = folderPickerSupported() ? "not-chosen" : "unsupported";
     hideStorageSetup();
+    updateFolderLocationUi();
     setStorageStatus(saveToBrowser()
       ? `💾 Saved in browser storage · ${formatSaveTime()}`
-      : "⚠ Browser storage unavailable. Export JSON regularly for backup.");
+      : "⚠ Browser storage unavailable. Use Backup now or Download Excel regularly.");
   });
 }
 
@@ -1128,7 +1273,8 @@ function isUpdatePopupSafeToShow() {
   return Boolean(
     isStandaloneApp && !isLandingPage && updateAvailable && !updatePopupDismissed && !applyingUpdate &&
     !editingId && !document.querySelector(".task-bubble.dragging") && !typing && !anotherDialogOpen &&
-    (!storageSetup || storageSetup.hidden)
+    (!storageSetup || storageSetup.hidden) &&
+    (!folderRequiredOverlay || folderRequiredOverlay.hidden)
   );
 }
 
@@ -1206,7 +1352,7 @@ async function ensureServiceWorkerRegistration() {
   if (!("serviceWorker" in navigator)) return null;
   if (!serviceWorkerRegistration) {
     serviceWorkerRegistration = await navigator.serviceWorker.register(
-      "./service-worker.js?v=20261221-21",
+      "./service-worker.js?v=20261221-22",
       { updateViaCache: "none" }
     );
   }
@@ -2675,6 +2821,7 @@ addForm.addEventListener("submit", (event) => {
 });
 
 async function saveToday() {
+  if (!(await ensureFolderForSave("saveDay"))) return { ok: false, mode: "folder-required" };
   state.days[todayKey] = window.Routine.createDaySnapshot(
     todayKey,
     {
@@ -2721,6 +2868,7 @@ downloadJsonBtn.addEventListener("click", () => {
   setStorageStatus(`💾 Backup JSON downloaded · ${formatSaveTime()}`);
 });
 async function backupNow() {
+  if (!(await ensureFolderForSave("backupNow"))) return;
   downloadFile(`tracker-backup-${todayKey}.json`, JSON.stringify(state, null, 2), "application/json;charset=utf-8");
   if (storageMode === "folder" && dataFolderHandle) {
     const result = await persist(true);
@@ -2758,6 +2906,7 @@ updateInstalledUi();
 detectInstalledApp();
 if (!isLandingPage) {
   applySettings();
+  updateFolderLocationUi();
   render();
   initStorage().then(() => {
     applySettings();

@@ -288,7 +288,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   const styles = fs.readFileSync(path.join(root, "styles.css"), "utf8");
   const worker = fs.readFileSync(path.join(root, "service-worker.js"), "utf8");
 
-  assert.equal(APP_VERSION, "20261221-21");
+  assert.equal(APP_VERSION, "20261221-22");
   assert.ok(WHATS_NEW.length >= 3);
   assert.match(template, /id="searchBtn"[^>]*>🔎/);
   assert.ok(template.indexOf('id="searchBtn"') < template.indexOf('id="profileBtn"'));
@@ -306,7 +306,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   assert.match(template, /Save-day reminder/);
   assert.match(template, /What's new/);
   assert.match(template, /Task deleted/);
-  assert.match(template, /20261221-21/);
+  assert.match(template, /20261221-22/);
 
   assert.match(appScript, /searchAll\(state, query, todayKey\)/);
   assert.match(appScript, /addRecentColor/);
@@ -322,7 +322,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   assert.match(appScript, /shouldShowReminder/);
   assert.match(appScript, /Notification\.requestPermission/);
   assert.match(appScript, /whatsNewSeenVersion/);
-  assert.match(appScript, /service-worker\.js\?v=20261221-21/);
+  assert.match(appScript, /service-worker\.js\?v=20261221-22/);
   assert.doesNotMatch(appScript, /APP_COLORS|color\.light|color\.dark/);
 
   assert.match(styles, /\.profile-btn \{[^}]*width: 52px;[^}]*min-width: 52px;[^}]*max-width: 52px;[^}]*height: 52px;[^}]*flex: 0 0 52px;/s);
@@ -333,7 +333,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   assert.match(styles, /\.search-line \{[^}]*border-bottom: 2px solid var\(--accent\);[^}]*background: transparent;/s);
   assert.match(styles, /html\[data-theme="dark"\] \{[^}]*--accent: #f5f3ef;[^}]*--accent-soft: #343943;/s);
   assert.doesNotMatch(styles, /#62b98d|accent-color/);
-  assert.match(worker, /tracker-v21/);
+  assert.match(worker, /tracker-v22/);
 });
 
 
@@ -544,6 +544,28 @@ test("required updates UI: reminder switch, emoji picker, calendar, backup", () 
   assert.match(appScript, /downloadJsonBtn\.addEventListener/);
   assert.match(appScript, /async function backupNow/);
   assert.match(appScript, /persist\(true\)/);
+  // Folder location is always visible in Data & Backup, with status + update
+  assert.match(dataSection, /id="folderLocationName"/);
+  assert.match(dataSection, /id="folderLocationState"/);
+  assert.match(dataSection, /Connected \/ Not chosen \/ Permission needed|Folder location/);
+  assert.equal((template.match(/id="updateFolderLocationBtn"[^>]*>Update folder location<\/button>/g) || []).length, 1);
+  assert.match(dataSection, /Update folder location/);
+  assert.match(appScript, /folderStatus = "permission-needed"/);
+  assert.match(appScript, /folderStatus = "unsupported"/);
+  assert.match(appScript, /chooseFolder\(\{ preserveCurrentState: true, reusePermissionHandle: false \}\)/);
+  assert.match(appScript, /previous folder is never written or deleted/);
+  // Save day / Backup now popup gate; ticks do not call the gate
+  assert.match(template, /id="folderRequiredOverlay"/);
+  assert.match(template, /Can’t save data without database folder/);
+  assert.match(template, /id="folderRequiredChooseBtn"[^>]*>Choose folder<\/button>/);
+  assert.match(template, /id="folderRequiredCancelBtn"[^>]*>Cancel<\/button>/);
+  assert.match(appScript, /async function saveToday\(\) \{\s*if \(!\(await ensureFolderForSave\("saveDay"\)\)\)/);
+  assert.match(appScript, /async function backupNow\(\) \{\s*if \(!\(await ensureFolderForSave\("backupNow"\)\)\) return;/);
+  assert.equal((appScript.match(/ensureFolderForSave\(/g) || []).length, 3); // definition + Save day + Backup now only
+  assert.match(appScript, /cannot choose a database folder/);
+  assert.match(appScript, /folderRequiredChooseBtn\.textContent = supported \? "Choose folder" : "Continue"/);
+  // First-open banner only when no folder handle exists
+  assert.match(appScript, /if \(!storageSetup \|\| dataFolderHandle\) return;/);
 });
 
 
@@ -557,7 +579,7 @@ test("landing page, settings sections, calendar auto-refresh, shared version his
   assert.deepEqual(WHATS_NEW, VERSION_HISTORY[0].changes);
   assert.deepEqual(
     VERSION_HISTORY.slice(0, 4).map((entry) => entry.version),
-    ["20261221-21", "20261221-20", "20261221-19", "20261221-18"]
+    ["20261221-22", "20261221-21", "20261221-20", "20261221-19"]
   );
   assert.ok(VERSION_HISTORY.length >= 6);
   assert.match(appScript, /VERSION_HISTORY\[0\]\.changes/);
@@ -578,7 +600,7 @@ test("landing page, settings sections, calendar auto-refresh, shared version his
   assert.match(template, /Chrome Apps/);
   assert.match(template, /id="openAppGuidance"/);
   assert.match(template, /id="landingVersionHistory"/);
-  assert.match(template, /Latest version <strong>20261221-21<\/strong>/);
+  assert.match(template, /Latest version <strong>20261221-22<\/strong>/);
   assert.match(styles, /html\[data-surface="landing"\] #trackerApp/);
   assert.match(styles, /html\[data-surface="app"\] #landingPage/);
   // Landing never renders/persists the personal app
@@ -796,7 +818,7 @@ test("installed app auto update check: open/return/online, no periodic timer, ma
   assert.match(appScript, /checkUpdateBtn\.addEventListener\("click", \(\) => checkForAppUpdate\("manual"\)\)/);
 
   // Fresh SW script, waiting/installing detection, clear statuses
-  assert.match(appScript, /service-worker\.js\?v=20261221-21",\s*\{ updateViaCache: "none" \}/);
+  assert.match(appScript, /service-worker\.js\?v=20261221-22",\s*\{ updateViaCache: "none" \}/);
   assert.match(appScript, /registration\.update\(\)/);
   assert.match(appScript, /addEventListener\("updatefound"/);
   assert.match(appScript, /watchInstallingWorker\(registration\.installing\)/);
@@ -815,8 +837,8 @@ test("installed app auto update check: open/return/online, no periodic timer, ma
   assert.match(appScript, /if \(refreshingForUpdate\) return;\s*refreshingForUpdate = true;\s*window\.location\.reload\(\)/);
 
   // Worker: versioned shell fetched fresh, network-first, claim in activate
-  assert.match(worker, /tracker-v21/);
-  assert.match(worker, /app\.js\?v=20261221-21/);
+  assert.match(worker, /tracker-v22/);
+  assert.match(worker, /app\.js\?v=20261221-22/);
   assert.match(worker, /new Request\(url, \{ cache: "reload" \}\)/);
   assert.match(worker, /fetch\(event\.request, \{ cache: "reload" \}\)/);
   assert.match(worker, /\.then\(\(\) => self\.clients\.claim\(\)\)/);
