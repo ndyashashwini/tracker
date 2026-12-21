@@ -15,15 +15,16 @@
     { id: "shopping", icon: "🛒", label: "Shopping" }
   ];
 
-  const APP_VERSION = "20261221-11";
+  const APP_VERSION = "20261221-12";
   const WHATS_NEW = [
-    "Common search beside your profile",
-    "Undo delete and last saved status",
-    "Due dates and weekly improvement",
-    "Recent colours with custom colour picker",
-    "Keep for next day and round checkboxes",
-    "Daily note, text size, profile name, and save-day reminder"
+    "Simple save-day reminder switch with bell",
+    "Profile emoji picker with last 4 recent emojis",
+    "Mandatory profile name for future login",
+    "Task start and end times",
+    "Google Calendar read-only schedule and overlap warnings",
+    "Backup now before future sync"
   ];
+  const PROFILE_EMOJIS = ["🌸", "🦋", "🌙", "⭐", "🐱", "🌿", "🌻", "🍀", "💜", "☀️", "🌈", "🪷", "🐼", "🦊", "🐰", "🍓", "☕", "📚", "🎧", "🧘", "🌊", "🔥", "🍎", "🎨"];
   const LEGACY_APP_COLORS = {
     green: "#2f7d5b",
     purple: "#7c4dbd",
@@ -45,15 +46,15 @@
   ];
 
   const DEFAULT_ITEMS = [
-    { id: "morning-class", title: "Morning class", time: "7:00-9:00 AM", description: "", symbols: ["study", "time"] },
+    { id: "morning-class", title: "Morning class", time: "7:00-9:00 AM", startTime: "07:00", endTime: "09:00", description: "", symbols: ["study", "time"] },
     { id: "cook", title: "Cook before husband leaves", time: "Before 11:00 AM", description: "", symbols: ["home", "time"] },
     { id: "clean-home", title: "Clean home", time: "After 11:00 AM", description: "", symbols: ["home"] },
     { id: "preparation-practice", title: "Preparation & practice what was taught", time: "Late morning", description: "", symbols: ["study", "important"] },
     { id: "coffee-break", title: "Coffee break", time: "Afternoon", description: "", symbols: [] },
-    { id: "workout", title: "Workout", time: "5:00 PM", description: "", symbols: ["health", "important"] },
+    { id: "workout", title: "Workout", time: "5:00 PM", startTime: "17:00", endTime: "17:30", description: "", symbols: ["health", "important"] },
     { id: "freshen-snack", title: "Freshen up & light snack", time: "After workout", description: "", symbols: ["health"] },
-    { id: "evening-class", title: "Evening discussion class", time: "6:30-7:00 PM", description: "", symbols: ["study", "time"] },
-    { id: "dinner", title: "Dinner", time: "7:15 PM", description: "", symbols: ["home"] },
+    { id: "evening-class", title: "Evening discussion class", time: "6:30-7:00 PM", startTime: "18:30", endTime: "19:00", description: "", symbols: ["study", "time"] },
+    { id: "dinner", title: "Dinner", time: "7:15 PM", startTime: "19:15", endTime: "19:45", description: "", symbols: ["home"] },
     { id: "evening-practice", title: "Practice", time: "After dinner", description: "", symbols: ["study", "important"] },
     { id: "prepare-breakfast", title: "Prepare tomorrow's breakfast", time: "Night", description: "", symbols: ["home"] },
     { id: "pending-tasks", title: "Complete pending tasks", time: "Night", description: "", symbols: ["important"] },
@@ -101,6 +102,217 @@
     return [hex, ...normalizeRecentColors(colors).filter((item) => item !== hex)].slice(0, 4);
   }
 
+
+  function normalizeRecentEmojis(emojis, currentEmoji = "", profileEmojis = PROFILE_EMOJIS) {
+    const valid = new Set(profileEmojis);
+    const seen = new Set();
+    const normalized = [];
+    [...(Array.isArray(emojis) ? emojis : []), currentEmoji].forEach((emoji) => {
+      if (!valid.has(emoji) || seen.has(emoji)) return;
+      seen.add(emoji);
+      normalized.push(emoji);
+    });
+    return normalized.slice(0, 4);
+  }
+
+  function addRecentEmoji(emojis, emoji, profileEmojis = PROFILE_EMOJIS) {
+    if (!profileEmojis.includes(emoji)) return normalizeRecentEmojis(emojis, "", profileEmojis);
+    return [emoji, ...normalizeRecentEmojis(emojis, "", profileEmojis).filter((item) => item !== emoji)].slice(0, 4);
+  }
+
+  function isValidProfileName(name) {
+    return typeof name === "string" && name.trim().length > 0;
+  }
+
+  function isClockTime(value) {
+    return typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+  }
+
+  function clockToMinutes(value) {
+    if (!isClockTime(value)) return null;
+    const [hours, minutes] = value.split(":").map(Number);
+    return hours * 60 + minutes;
+  }
+
+  function minutesToClock(minutes) {
+    if (!Number.isFinite(minutes) || minutes < 0 || minutes > 23 * 60 + 59) return "";
+    return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+  }
+
+  function formatClockTime(value) {
+    const minutes = clockToMinutes(value);
+    if (minutes === null) return "";
+    const hours24 = Math.floor(minutes / 60);
+    const suffix = hours24 >= 12 ? "PM" : "AM";
+    const hours = hours24 % 12 || 12;
+    return `${hours}:${String(minutes % 60).padStart(2, "0")} ${suffix}`;
+  }
+
+  function formatTimeRange(startTime, endTime) {
+    if (!isClockTime(startTime)) return "";
+    return isClockTime(endTime)
+      ? `${formatClockTime(startTime)}-${formatClockTime(endTime)}`
+      : formatClockTime(startTime);
+  }
+
+  function parseLegacyTimeRange(value) {
+    const text = String(value || "").trim();
+    const match = text.match(/(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?\s*(?:-|–|to)\s*(\d{1,2})(?::(\d{2}))?\s*(AM|PM)/i);
+    const toMinutes = (hourText, minuteText, suffix) => {
+      let hour = Number(hourText);
+      const minute = Number(minuteText || 0);
+      if (!Number.isFinite(hour) || minute > 59) return null;
+      if (suffix) {
+        const upper = suffix.toUpperCase();
+        if (upper === "PM" && hour < 12) hour += 12;
+        if (upper === "AM" && hour === 12) hour = 0;
+      }
+      return hour <= 23 ? hour * 60 + minute : null;
+    };
+    if (match) {
+      const endSuffix = match[6];
+      let start = toMinutes(match[1], match[2], match[3] || endSuffix);
+      const end = toMinutes(match[4], match[5], endSuffix);
+      // Example: 11:30-12:00 PM means 11:30 AM to noon.
+      if (start !== null && end !== null && start >= end && !match[3] && start >= 12 * 60) start -= 12 * 60;
+      if (start !== null && end !== null && end > start) {
+        return { startTime: minutesToClock(start), endTime: minutesToClock(end) };
+      }
+      return { startTime: "", endTime: "" };
+    }
+    const single = text.match(/(?:^|\b)(\d{1,2})(?::(\d{2}))?\s*(AM|PM)\b/i);
+    if (single) {
+      const start = toMinutes(single[1], single[2], single[3]);
+      if (start !== null) return { startTime: minutesToClock(start), endTime: "" };
+    }
+    return { startTime: "", endTime: "" };
+  }
+
+  function validateTaskTimes(startTime, endTime) {
+    const start = String(startTime || "");
+    const end = String(endTime || "");
+    if (!start && !end) return { ok: true, startTime: "", endTime: "" };
+    if (!isClockTime(start) || !isClockTime(end)) {
+      return { ok: false, message: "Please choose both start and end time." };
+    }
+    if (clockToMinutes(end) <= clockToMinutes(start)) {
+      return { ok: false, message: "End time must be after start time." };
+    }
+    return { ok: true, startTime: start, endTime: end };
+  }
+
+  function normalizeCalendarList(calendars) {
+    const seen = new Set();
+    return (Array.isArray(calendars) ? calendars : [])
+      .map((calendar) => ({
+        id: String(calendar?.id || ""),
+        summary: String(calendar?.summary || calendar?.summaryOverride || "Calendar"),
+        primary: calendar?.primary === true,
+        backgroundColor: typeof calendar?.backgroundColor === "string" ? calendar.backgroundColor : ""
+      }))
+      .filter((calendar) => calendar.id && !seen.has(calendar.id) && seen.add(calendar.id));
+  }
+
+  function normalizeCalendarEvent(event = {}, calendar = {}) {
+    const calendarId = String(calendar.id || event.calendarId || "");
+    const eventId = String(event.id || event.eventId || "");
+    const allDay = Boolean(event.allDay || event.start?.date || (typeof event.start === "string" && /^\d{4}-\d{2}-\d{2}$/.test(event.start)));
+    const start = String(event.start?.dateTime || event.start?.date || event.start || "");
+    const end = String(event.end?.dateTime || event.end?.date || event.end || "");
+    if (!eventId || !start) return null;
+    return {
+      id: `${calendarId}:${eventId}`,
+      eventId,
+      calendarId,
+      calendarName: String(calendar.summary || event.calendarName || "Google Calendar"),
+      source: "Google",
+      title: String(event.summary || event.title || "Calendar event"),
+      start,
+      end,
+      allDay,
+      location: String(event.location || ""),
+      htmlLink: String(event.htmlLink || ""),
+      description: String(event.description || "")
+    };
+  }
+
+  function normalizeCalendarEvents(events) {
+    const seen = new Set();
+    return (Array.isArray(events) ? events : [])
+      .map((event) => normalizeCalendarEvent(event, { id: event?.calendarId, summary: event?.calendarName }))
+      .filter((event) => event && !seen.has(event.id) && seen.add(event.id))
+      .sort((a, b) => a.start.localeCompare(b.start) || a.title.localeCompare(b.title));
+  }
+
+  function eventMinutes(event, dateKey = localDateKey()) {
+    if (!event || event.allDay) return null;
+    const start = new Date(event.start);
+    const end = new Date(event.end || event.start);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return null;
+    if (localDateKey(start) !== dateKey) return null;
+    const startMinutes = start.getHours() * 60 + start.getMinutes();
+    let endMinutes = localDateKey(end) === dateKey ? end.getHours() * 60 + end.getMinutes() : 23 * 60 + 59;
+    if (endMinutes <= startMinutes) endMinutes = Math.min(23 * 60 + 59, startMinutes + 30);
+    return { start: startMinutes, end: endMinutes };
+  }
+
+  function taskInterval(task) {
+    const normalized = normalizeTask(task);
+    const start = clockToMinutes(normalized.startTime);
+    if (start === null) return null;
+    const end = clockToMinutes(normalized.endTime);
+    return { start, end: end !== null && end > start ? end : Math.min(23 * 60 + 59, start + 30) };
+  }
+
+  function findCalendarOverlaps(tasks, events, dateKey = localDateKey(), dismissed = []) {
+    const dismissedSet = new Set(Array.isArray(dismissed) ? dismissed : []);
+    const taskIntervals = (tasks || []).map((task) => ({ task: normalizeTask(task, dateKey), interval: taskInterval(task) }))
+      .filter((item) => item.interval);
+    const eventIntervals = normalizeCalendarEvents(events)
+      .map((event) => ({ event, interval: eventMinutes(event, dateKey) }))
+      .filter((item) => item.interval);
+    const overlaps = [];
+    taskIntervals.forEach(({ task, interval }) => {
+      eventIntervals.forEach(({ event, interval: eventInterval }) => {
+        if (interval.start >= eventInterval.end || eventInterval.start >= interval.end) return;
+        const key = `${dateKey}|${event.id}|${task.id}`;
+        if (dismissedSet.has(key)) return;
+        const duration = interval.end - interval.start;
+        let suggestedStart = Math.max(eventInterval.end, interval.end);
+        const blockers = [
+          ...eventIntervals.map((item) => item.interval),
+          ...taskIntervals.filter((item) => item.task.id !== task.id).map((item) => item.interval)
+        ].sort((a, b) => a.start - b.start);
+        let moved = true;
+        while (moved) {
+          moved = false;
+          for (const blocker of blockers) {
+            if (suggestedStart < blocker.end && blocker.start < suggestedStart + duration) {
+              suggestedStart = blocker.end;
+              moved = true;
+            }
+          }
+        }
+        const suggestedEnd = suggestedStart + duration;
+        overlaps.push({
+          key,
+          date: dateKey,
+          taskId: task.id,
+          taskTitle: task.title,
+          eventId: event.id,
+          eventTitle: event.title,
+          taskStartTime: minutesToClock(interval.start),
+          taskEndTime: minutesToClock(interval.end),
+          eventStartTime: minutesToClock(eventInterval.start),
+          eventEndTime: minutesToClock(eventInterval.end),
+          suggestedStartTime: suggestedEnd <= 23 * 60 + 59 ? minutesToClock(suggestedStart) : "",
+          suggestedEndTime: suggestedEnd <= 23 * 60 + 59 ? minutesToClock(suggestedEnd) : ""
+        });
+      });
+    });
+    return overlaps;
+  }
+
   function hexToRgb(hex) {
     const value = normalizeHexColor(hex) || DEFAULT_APP_COLOR;
     return [1, 3, 5].map((index) => parseInt(value.slice(index, index + 2), 16));
@@ -140,7 +352,7 @@
     };
   }
 
-  function normalizeSettings(settings = {}, profileEmojis = ["🌸"]) {
+  function normalizeSettings(settings = {}, profileEmojis = PROFILE_EMOJIS) {
     const fontIds = FONTS.map((font) => font.id);
     const legacyColor = normalizeHexColor(settings.appColor);
     const recentColors = normalizeRecentColors(
@@ -151,6 +363,15 @@
     const reminderTime = /^([01]\d|2[0-3]):[0-5]\d$/.test(settings.reminderTime || "")
       ? settings.reminderTime
       : "21:30";
+    const profileEmoji = profileEmojis.includes(settings.profileEmoji) ? settings.profileEmoji : profileEmojis[0];
+    const recentEmojis = normalizeRecentEmojis(
+      settings.recentEmojis,
+      settings.recentEmojis?.length ? "" : profileEmoji,
+      profileEmojis
+    );
+    const googleCalendars = normalizeCalendarList(settings.googleCalendars);
+    const googleCalendarIds = [...new Set(Array.isArray(settings.googleCalendarIds) ? settings.googleCalendarIds.map(String) : [])]
+      .filter((id) => !googleCalendars.length || googleCalendars.some((calendar) => calendar.id === id));
     return {
       theme: settings.theme === "dark" ? "dark" : "light",
       appColor,
@@ -158,7 +379,8 @@
       headingFont: fontIds.includes(settings.headingFont) ? settings.headingFont : "elegant-italic",
       bodyFont: fontIds.includes(settings.bodyFont) ? settings.bodyFont : "normal",
       textSize: TEXT_SIZES.includes(settings.textSize) ? settings.textSize : "medium",
-      profileEmoji: profileEmojis.includes(settings.profileEmoji) ? settings.profileEmoji : profileEmojis[0],
+      profileEmoji,
+      recentEmojis: recentEmojis.length ? recentEmojis : [profileEmoji],
       profilePhoto: typeof settings.profilePhoto === "string" && settings.profilePhoto.startsWith("data:image/")
         ? settings.profilePhoto
         : "",
@@ -166,6 +388,13 @@
       reminderEnabled: settings.reminderEnabled === true,
       reminderTime,
       reminderSnoozedUntil: typeof settings.reminderSnoozedUntil === "string" ? settings.reminderSnoozedUntil : "",
+      googleClientId: typeof settings.googleClientId === "string" ? settings.googleClientId.trim().slice(0, 300) : "",
+      googleConnected: settings.googleConnected === true,
+      googleCalendars,
+      googleCalendarIds,
+      googleEvents: normalizeCalendarEvents(settings.googleEvents),
+      googleLastSync: typeof settings.googleLastSync === "string" ? settings.googleLastSync : "",
+      overlapDismissals: [...new Set(Array.isArray(settings.overlapDismissals) ? settings.overlapDismissals.map(String) : [])].slice(-200),
       whatsNewSeenVersion: typeof settings.whatsNewSeenVersion === "string" ? settings.whatsNewSeenVersion : ""
     };
   }
@@ -176,10 +405,17 @@
 
   function normalizeTask(task = {}, todayKey = localDateKey()) {
     const keepForNextDay = task.keepForNextDay !== false;
+    const legacyTimes = parseLegacyTimeRange(task.time || "");
+    let startTime = isClockTime(task.startTime) ? task.startTime : legacyTimes.startTime;
+    let endTime = isClockTime(task.endTime) ? task.endTime : legacyTimes.endTime;
+    if (startTime && endTime && clockToMinutes(endTime) <= clockToMinutes(startTime)) endTime = "";
+    const time = startTime && endTime ? formatTimeRange(startTime, endTime) : (task.time || formatTimeRange(startTime, endTime));
     return {
       id: task.id || `custom-${Date.now()}-${Math.random().toString(16).slice(2)}`,
       title: task.title || "Untitled task",
-      time: task.time || "",
+      time,
+      startTime,
+      endTime,
       description: task.description || "",
       symbols: normalizeSymbols(task.symbols),
       dueDate: isDateKey(task.dueDate) ? task.dueDate : "",
@@ -244,7 +480,9 @@
       tasks: items.map((item) => ({
         id: item.id,
         title: item.title,
-        time: item.time || "",
+        time: item.time || formatTimeRange(item.startTime, item.endTime),
+        startTime: isClockTime(item.startTime) ? item.startTime : "",
+        endTime: isClockTime(item.endTime) ? item.endTime : "",
         description: item.description || "",
         symbols: normalizeSymbols(item.symbols),
         dueDate: isDateKey(item.dueDate) ? item.dueDate : "",
@@ -341,6 +579,9 @@
           task.title,
           task.description,
           task.time,
+          task.startTime,
+          task.endTime,
+          formatTimeRange(task.startTime, task.endTime),
           task.dueDate,
           dueDateLabel(task.dueDate, todayKey),
           symbolSearchText(task.symbols)
@@ -350,7 +591,7 @@
             page,
             id: task.id,
             title: task.title,
-            detail: [task.time, dueDateLabel(task.dueDate, todayKey), task.description].filter(Boolean).join(" · ")
+            detail: [task.time || formatTimeRange(task.startTime, task.endTime), dueDateLabel(task.dueDate, todayKey), task.description].filter(Boolean).join(" · ")
           });
         }
       });
@@ -362,7 +603,7 @@
           weekday: "long", day: "numeric", month: "long", year: "numeric"
         });
         const taskText = (day.tasks || []).map((task) => [
-          task.title, task.description, task.time, task.dueDate,
+          task.title, task.description, task.time, task.startTime, task.endTime, formatTimeRange(task.startTime, task.endTime), task.dueDate,
           dueDateLabel(task.dueDate, todayKey), symbolSearchText(task.symbols)
         ].join(" ")).join(" ");
         const haystack = [day.date, dateLabel, day.note, taskText].join(" ").toLowerCase();
@@ -424,7 +665,7 @@
   }
 
   function buildCsv(days) {
-    const rows = [["date", "task", "time", "description", "symbols", "due_date", "done", "day_percent", "daily_note", "saved_at"]];
+    const rows = [["date", "task", "time", "start_time", "end_time", "description", "symbols", "due_date", "done", "day_percent", "daily_note", "saved_at"]];
     Object.values(days || {})
       .sort((a, b) => a.date.localeCompare(b.date))
       .forEach((day) => {
@@ -432,7 +673,9 @@
           rows.push([
             day.date,
             task.title,
-            task.time || "",
+            task.time || formatTimeRange(task.startTime, task.endTime),
+            task.startTime || "",
+            task.endTime || "",
             task.description || "",
             normalizeSymbols(task.symbols).join("|"),
             task.dueDate || "",
@@ -450,6 +693,7 @@
     APP_VERSION,
     WHATS_NEW,
     SYMBOLS,
+    PROFILE_EMOJIS,
     FONTS,
     TEXT_SIZES,
     DEFAULT_ITEMS,
@@ -457,6 +701,20 @@
     normalizeHexColor,
     normalizeRecentColors,
     addRecentColor,
+    normalizeRecentEmojis,
+    addRecentEmoji,
+    isValidProfileName,
+    isClockTime,
+    clockToMinutes,
+    minutesToClock,
+    formatClockTime,
+    formatTimeRange,
+    parseLegacyTimeRange,
+    validateTaskTimes,
+    normalizeCalendarList,
+    normalizeCalendarEvent,
+    normalizeCalendarEvents,
+    findCalendarOverlaps,
     readableColorTokens,
     normalizeSettings,
     normalizeTask,

@@ -1,4 +1,4 @@
-function renderPage({ assetBase = "./", assetVersion = "20261221-11", footer = "" } = {}) {
+function renderPage({ assetBase = "./", assetVersion = "20261221-12", footer = "" } = {}) {
   const asset = (file) => `${assetBase}${file}?v=${assetVersion}`;
   return `<!DOCTYPE html>
 <html lang="en" data-theme="light">
@@ -78,6 +78,11 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-11", footer = "
         <h2 id="pageTitle">Today</h2>
         <button id="saveDayBtn" type="button">Save day</button>
       </div>
+      <section id="scheduleSection" class="schedule-section" hidden aria-label="Today's schedule">
+        <h3>📅 Today’s schedule</h3>
+        <div id="scheduleList" class="schedule-list"></div>
+        <div id="overlapList" class="overlap-list"></div>
+      </section>
       <div id="filterBar" class="filter-bar" aria-label="Task filters"></div>
       <ul id="checklist" class="checklist"></ul>
       <p id="emptyTasks" class="muted empty-tasks" hidden></p>
@@ -92,7 +97,10 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-11", footer = "
       <h2 id="addTitle">Add an item</h2>
       <form id="addForm" class="task-form">
         <input id="newTitle" type="text" placeholder="e.g. Read 10 pages" required />
-        <input id="newTime" type="text" placeholder="Time (optional)" />
+        <input id="newTime" type="text" placeholder="Time label (optional)" />
+        <label class="time-field"><span>Start time</span><input id="newStartTime" type="time" /></label>
+        <label class="time-field"><span>End time</span><input id="newEndTime" type="time" /></label>
+        <p id="newTimeError" class="form-error" role="alert" hidden></p>
         <textarea id="newDescription" placeholder="Description (optional)" rows="2"></textarea>
         <label id="newDueDateWrap" class="due-date-wrap" hidden>
           <span>Due date (optional)</span>
@@ -122,8 +130,8 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-11", footer = "
       <div id="consistencyList" class="consistency-list"></div>
       <div class="button-row export-row">
         <button id="exportCsvBtn" class="secondary" type="button">Export CSV</button>
-        <button id="exportJsonBtn" class="secondary" type="button">Export JSON</button>
-        <label class="import-label secondary" for="importJsonInput">Import JSON</label>
+        <button id="exportJsonBtn" class="secondary backup-now-btn" type="button">Backup now (JSON)</button>
+        <label class="import-label secondary" for="importJsonInput">Restore backup</label>
         <input id="importJsonInput" type="file" accept="application/json,.json" hidden />
       </div>
       <p id="historyStorageStatus" class="storage-status" role="status"></p>
@@ -136,10 +144,10 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-11", footer = "
     <section class="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
       <div class="settings-header">
         <div class="profile-summary">
-          <span id="settingsAvatar" class="settings-avatar">🌸</span>
+          <button id="settingsAvatarBtn" class="settings-avatar-btn" type="button" aria-label="Choose profile emoji or photo" aria-expanded="false"><span id="settingsAvatar" class="settings-avatar">🌸</span></button>
           <div>
             <h2 id="settingsTitle">My Profile</h2>
-            <p id="profileNameDisplay" class="muted">Emoji or profile photo</p>
+            <p id="profileNameDisplay" class="muted">Profile name required</p>
           </div>
         </div>
         <button id="closeSettingsBtn" class="plain-btn" type="button" aria-label="Close settings">✕</button>
@@ -148,10 +156,19 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-11", footer = "
       <div class="settings-section">
         <h3>Profile</h3>
         <label class="settings-field">
-          <span>Profile name (optional)</span>
-          <input id="profileNameInput" type="text" maxlength="60" placeholder="Your name" />
+          <span>Profile name <span class="required-mark" aria-hidden="true">*</span></span>
+          <input id="profileNameInput" type="text" maxlength="60" placeholder="Your name" required aria-required="true" autocomplete="name" />
         </label>
-        <div id="emojiOptions" class="emoji-options" aria-label="Choose profile emoji"></div>
+        <p id="profileNameError" class="form-error" role="alert" hidden>Profile name is required. Please enter your name.</p>
+        <div class="button-row">
+          <button id="saveProfileBtn" type="button">Save profile</button>
+        </div>
+        <div id="emojiPicker" class="emoji-picker" hidden>
+          <h4>Recent emojis</h4>
+          <div id="recentEmojiOptions" class="emoji-options" aria-label="Recent profile emojis"></div>
+          <h4>All emojis</h4>
+          <div id="emojiOptions" class="emoji-options" aria-label="Choose profile emoji"></div>
+        </div>
         <div class="button-row">
           <label class="import-label secondary" for="profilePhotoInput">Upload photo</label>
           <input id="profilePhotoInput" type="file" accept="image/*" hidden />
@@ -194,25 +211,50 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-11", footer = "
 
       <div class="settings-section">
         <h3>Save-day reminder</h3>
-        <label class="keep-next-day">
-          <input id="reminderEnabledInput" class="round-checkbox-input" type="checkbox" />
-          <span class="round-checkbox" aria-hidden="true"></span>
-          <span>Remind me to save my day</span>
-        </label>
+        <div class="reminder-row">
+          <span>Remind me to save the day</span>
+          <span id="reminderBell" aria-hidden="true">🔕</span>
+          <label class="small-switch">
+            <input id="reminderEnabledInput" type="checkbox" role="switch" aria-label="Remind me to save the day" />
+            <span class="small-switch-track" aria-hidden="true"><span class="small-switch-thumb"></span></span>
+          </label>
+        </div>
         <label class="settings-field">
           <span>Reminder time</span>
           <input id="reminderTimeInput" type="time" value="21:30" />
         </label>
+        <p id="reminderStatus" class="muted settings-note">Switch ON asks for notification permission if needed. Switch OFF sends no reminder notification. Tracker shows an in-app reminder when it is open; a browser notification may not arrive if Tracker or the browser is closed.</p>
+      </div>
+
+      <div class="settings-section">
+        <h3>Google Calendar</h3>
+        <p class="muted settings-note">Read-only: Tracker pulls scheduled calls and important days. It cannot edit or delete calendar events.</p>
+        <label class="settings-field">
+          <span>Google OAuth Client ID</span>
+          <input id="googleClientIdInput" type="text" placeholder="Paste Client ID from Google Cloud" autocomplete="off" spellcheck="false" />
+        </label>
         <div class="button-row">
-          <button id="notificationPermissionBtn" class="secondary" type="button">Allow notifications</button>
+          <button id="googleConnectBtn" type="button">Connect Google Calendar</button>
+          <button id="googleRefreshBtn" class="secondary" type="button" hidden>Refresh schedule</button>
+          <button id="googleDisconnectBtn" class="secondary" type="button" hidden>Disconnect</button>
         </div>
-        <p id="reminderStatus" class="muted settings-note">Tracker shows an in-app reminder when it is open. Browser notifications also need permission and may not arrive if Tracker or the browser is closed.</p>
+        <p id="googleCalendarStatus" class="muted settings-note" role="status">Not connected. Add your Google OAuth Client ID, then connect.</p>
+        <div id="googleCalendarChoices" class="calendar-choices" aria-label="Choose calendars to pull"></div>
+      </div>
+
+      <div class="settings-section">
+        <h3>Backup before sync</h3>
+        <p class="muted settings-note">Make a backup before future Firebase sync. Backup now downloads JSON and also saves a dated folder backup if your TrackerData folder is connected.</p>
+        <div class="button-row">
+          <button class="secondary backup-now-btn" type="button">Backup now</button>
+          <label class="import-label secondary" for="importJsonInput">Restore backup</label>
+        </div>
       </div>
 
       <div class="settings-section">
         <button id="updateAppBtn" class="update-btn" type="button" disabled>Update app</button>
         <p id="updateStatus" class="update-status" role="status">No update available.</p>
-        <p class="muted settings-note">Tracker version <span id="appVersion">20261221-11</span></p>
+        <p class="muted settings-note">Tracker version <span id="appVersion">20261221-12</span></p>
       </div>
 
       <div class="settings-section uninstall-section">

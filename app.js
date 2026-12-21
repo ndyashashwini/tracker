@@ -44,6 +44,9 @@ const importJsonInput = document.querySelector("#importJsonInput");
 const settingsOverlay = document.querySelector("#settingsOverlay");
 const closeSettingsBtn = document.querySelector("#closeSettingsBtn");
 const settingsAvatar = document.querySelector("#settingsAvatar");
+const settingsAvatarBtn = document.querySelector("#settingsAvatarBtn");
+const emojiPicker = document.querySelector("#emojiPicker");
+const recentEmojiOptions = document.querySelector("#recentEmojiOptions");
 const emojiOptions = document.querySelector("#emojiOptions");
 const profilePhotoInput = document.querySelector("#profilePhotoInput");
 const removePhotoBtn = document.querySelector("#removePhotoBtn");
@@ -53,10 +56,21 @@ const customColorInput = document.querySelector("#customColorInput");
 const appColorNote = document.querySelector("#appColorNote");
 const profileNameInput = document.querySelector("#profileNameInput");
 const profileNameDisplay = document.querySelector("#profileNameDisplay");
+const profileNameError = document.querySelector("#profileNameError");
+const saveProfileBtn = document.querySelector("#saveProfileBtn");
 const textSizeOptions = document.querySelector("#textSizeOptions");
 const reminderEnabledInput = document.querySelector("#reminderEnabledInput");
 const reminderTimeInput = document.querySelector("#reminderTimeInput");
-const notificationPermissionBtn = document.querySelector("#notificationPermissionBtn");
+const reminderBell = document.querySelector("#reminderBell");
+const googleClientIdInput = document.querySelector("#googleClientIdInput");
+const googleConnectBtn = document.querySelector("#googleConnectBtn");
+const googleRefreshBtn = document.querySelector("#googleRefreshBtn");
+const googleDisconnectBtn = document.querySelector("#googleDisconnectBtn");
+const googleCalendarStatus = document.querySelector("#googleCalendarStatus");
+const googleCalendarChoices = document.querySelector("#googleCalendarChoices");
+const scheduleSection = document.querySelector("#scheduleSection");
+const scheduleList = document.querySelector("#scheduleList");
+const overlapList = document.querySelector("#overlapList");
 const reminderStatus = document.querySelector("#reminderStatus");
 const whatsNewOverlay = document.querySelector("#whatsNewOverlay");
 const whatsNewList = document.querySelector("#whatsNewList");
@@ -72,7 +86,7 @@ const pageTabs = [...document.querySelectorAll(".page-tab")];
 if (!window.Routine || typeof window.Routine.localDateKey !== "function") {
   if (!sessionStorage.getItem("tracker-cache-retry")) {
     sessionStorage.setItem("tracker-cache-retry", "true");
-    window.location.replace("./?refresh=11");
+    window.location.replace("./?refresh=12");
   }
   throw new Error("Tracker files are updating. Please refresh once.");
 }
@@ -83,7 +97,7 @@ const PAGE_CONFIG = {
   life: { title: "Life", addTitle: "Add a life item", filters: ["shopping", "outing", "deadline", "important", "urgent", "home", "health"] },
   history: { title: "History", addTitle: "", filters: [] }
 };
-const PROFILE_EMOJIS = ["🌸", "🦋", "🌙", "⭐", "🐱", "🌿"];
+const PROFILE_EMOJIS = window.Routine.PROFILE_EMOJIS;
 const todayKey = window.Routine.localDateKey();
 let activePage = "today";
 let activeFilter = "all";
@@ -107,6 +121,9 @@ let highlightTimer = null;
 let deletedTaskUndo = null;
 let undoTimer = null;
 let reminderShownForDate = "";
+let googleAccessToken = "";
+let googleTokenClient = null;
+let googleScriptPromise = null;
 
 todayEl.textContent = new Date().toLocaleDateString(undefined, {
   weekday: "long",
@@ -156,7 +173,7 @@ function initialState() {
     try { return localStorage.getItem("tracker-theme"); } catch { return null; }
   })();
   return {
-    version: 4,
+    version: 5,
     tasks: oldItems.map((task) => normalizeTask(task)),
     studyTasks: [],
     lifeTasks: [],
@@ -188,7 +205,7 @@ function normalizeState(value, options = {}) {
   const settings = normalizeSettings(value.settings);
   if (options.markWhatsNewSeen) settings.whatsNewSeenVersion = window.Routine.APP_VERSION;
   return {
-    version: 4,
+    version: 5,
     tasks: todayPage.tasks,
     studyTasks: studyPage.tasks,
     lifeTasks: lifePage.tasks,
@@ -207,7 +224,7 @@ function normalizeState(value, options = {}) {
   };
 }
 
-let state = normalizeState(loadJson("tracker-state-v4", loadJson("tracker-state-v3", loadJson("tracker-state-v2", null))));
+let state = normalizeState(loadJson("tracker-state-v5", loadJson("tracker-state-v4", loadJson("tracker-state-v3", loadJson("tracker-state-v2", null)))));
 
 function pageTasks(page = activePage) {
   if (page === "study") return state.studyTasks;
@@ -246,6 +263,7 @@ function setStorageStatus(message) {
 function saveToBrowser() {
   try {
     const contents = JSON.stringify(state);
+    localStorage.setItem("tracker-state-v5", contents);
     localStorage.setItem("tracker-state-v4", contents);
     localStorage.setItem("tracker-state-v3", contents);
     localStorage.setItem("tracker-state-v2", contents);
@@ -287,7 +305,7 @@ function applySettings() {
   if (themeMeta) themeMeta.content = settings.theme === "dark" ? "#17191d" : tokens.accent;
   if (themeSwitch) themeSwitch.setAttribute("aria-checked", String(settings.theme === "dark"));
   if (profileNameDisplay) {
-    profileNameDisplay.textContent = settings.profileName || "Emoji or profile photo";
+    profileNameDisplay.textContent = settings.profileName || "Profile name required";
   }
   renderAvatar(profileAvatar);
   renderAvatar(settingsAvatar);
@@ -304,6 +322,198 @@ function renderAvatar(element) {
     element.appendChild(image);
   } else {
     element.textContent = state.settings.profileEmoji;
+  }
+}
+
+
+function validateProfileName(showError = true) {
+  const value = profileNameInput ? profileNameInput.value : state.settings.profileName;
+  const valid = window.Routine.isValidProfileName(value);
+  if (profileNameError) profileNameError.hidden = valid || !showError;
+  if (profileNameInput) profileNameInput.setAttribute("aria-invalid", String(!valid));
+  if (saveProfileBtn) saveProfileBtn.disabled = !valid;
+  return valid;
+}
+
+function setGoogleCalendarStatus(message) {
+  if (googleCalendarStatus) googleCalendarStatus.textContent = message;
+}
+
+function renderGoogleCalendarSettings() {
+  if (googleClientIdInput && document.activeElement !== googleClientIdInput) {
+    googleClientIdInput.value = state.settings.googleClientId || "";
+  }
+  const connected = state.settings.googleConnected;
+  if (googleConnectBtn) {
+    googleConnectBtn.hidden = connected && Boolean(googleAccessToken);
+    googleConnectBtn.textContent = connected ? "Reconnect Google Calendar" : "Connect Google Calendar";
+  }
+  if (googleRefreshBtn) googleRefreshBtn.hidden = !connected;
+  if (googleDisconnectBtn) googleDisconnectBtn.hidden = !connected;
+  if (googleCalendarChoices) {
+    googleCalendarChoices.innerHTML = "";
+    if (state.settings.googleCalendars.length) {
+      const heading = document.createElement("p");
+      heading.className = "muted settings-note";
+      heading.textContent = "Choose calendars to pull:";
+      googleCalendarChoices.appendChild(heading);
+    }
+    state.settings.googleCalendars.forEach((calendar) => {
+      const label = document.createElement("label");
+      label.className = "calendar-choice";
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.className = "round-checkbox-input";
+      input.checked = state.settings.googleCalendarIds.includes(calendar.id);
+      const roundCheck = document.createElement("span");
+      roundCheck.className = "round-checkbox";
+      roundCheck.setAttribute("aria-hidden", "true");
+      const text = document.createElement("span");
+      text.textContent = calendar.primary ? `${calendar.summary} (primary)` : calendar.summary;
+      input.addEventListener("change", async () => {
+        const selected = new Set(state.settings.googleCalendarIds);
+        if (input.checked) selected.add(calendar.id);
+        else selected.delete(calendar.id);
+        state.settings.googleCalendarIds = [...selected];
+        persist();
+        render();
+        if (googleAccessToken) {
+          await fetchGoogleEvents().catch((error) => handleGoogleError(error));
+        } else {
+          setGoogleCalendarStatus("Calendar choice saved. Reconnect Google Calendar to refresh events.");
+        }
+      });
+      label.append(input, roundCheck, text);
+      googleCalendarChoices.appendChild(label);
+    });
+  }
+  if (connected && googleCalendarStatus && !googleCalendarStatus.dataset.message) {
+    const lastSync = state.settings.googleLastSync
+      ? ` Last pulled ${new Date(state.settings.googleLastSync).toLocaleString()}.`
+      : "";
+    setGoogleCalendarStatus(`Connected read-only.${lastSync} Reconnect if Google asks for permission again.`);
+  }
+}
+
+function loadGoogleIdentityScript() {
+  if (window.google?.accounts?.oauth2) return Promise.resolve();
+  if (googleScriptPromise) return googleScriptPromise;
+  googleScriptPromise = new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.defer = true;
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error("Could not load Google sign-in. Check internet and try again."));
+    document.head.appendChild(script);
+  });
+  return googleScriptPromise;
+}
+
+async function googleApiFetch(path) {
+  const response = await fetch(`https://www.googleapis.com/calendar/v3${path}`, {
+    headers: { Authorization: `Bearer ${googleAccessToken}` }
+  });
+  if (!response.ok) {
+    const error = new Error(response.status === 401
+      ? "Google permission expired. Please reconnect Google Calendar."
+      : `Google Calendar request failed (${response.status}).`);
+    error.status = response.status;
+    throw error;
+  }
+  return response.json();
+}
+
+async function fetchGoogleEvents() {
+  const selectedIds = state.settings.googleCalendarIds;
+  const calendars = state.settings.googleCalendars.filter((calendar) => selectedIds.includes(calendar.id));
+  const dayStart = new Date(`${todayKey}T00:00:00`);
+  const dayEnd = new Date(dayStart);
+  dayEnd.setDate(dayEnd.getDate() + 1);
+  const params = new URLSearchParams({
+    timeMin: dayStart.toISOString(),
+    timeMax: dayEnd.toISOString(),
+    singleEvents: "true",
+    orderBy: "startTime",
+    maxResults: "100"
+  });
+  const allEvents = [];
+  for (const calendar of calendars) {
+    const data = await googleApiFetch(`/calendars/${encodeURIComponent(calendar.id)}/events?${params}`);
+    (data.items || []).forEach((event) => {
+      const normalized = window.Routine.normalizeCalendarEvent(event, calendar);
+      if (normalized) allEvents.push(normalized);
+    });
+  }
+  state.settings.googleEvents = window.Routine.normalizeCalendarEvents(allEvents);
+  state.settings.googleLastSync = new Date().toISOString();
+  state.settings.googleConnected = true;
+  if (googleCalendarStatus) googleCalendarStatus.dataset.message = "true";
+  setGoogleCalendarStatus(`Connected read-only. Pulled ${state.settings.googleEvents.length} event${state.settings.googleEvents.length === 1 ? "" : "s"} for today.`);
+  persist();
+  applySettings();
+  render();
+}
+
+async function fetchGoogleCalendarsAndEvents() {
+  const data = await googleApiFetch("/users/me/calendarList?maxResults=100");
+  const calendars = window.Routine.normalizeCalendarList(data.items || []);
+  state.settings.googleCalendars = calendars;
+  const existingSelected = state.settings.googleCalendarIds.filter((id) => calendars.some((calendar) => calendar.id === id));
+  state.settings.googleCalendarIds = existingSelected.length
+    ? existingSelected
+    : calendars
+      .filter((calendar) => calendar.primary || /birthday|holiday/i.test(calendar.summary))
+      .map((calendar) => calendar.id);
+  if (!state.settings.googleCalendarIds.length && calendars[0]) {
+    state.settings.googleCalendarIds = [calendars[0].id];
+  }
+  state.settings.googleConnected = true;
+  persist();
+  renderGoogleCalendarSettings();
+  await fetchGoogleEvents();
+}
+
+function handleGoogleError(error) {
+  if (error?.status === 401) googleAccessToken = "";
+  if (googleCalendarStatus) googleCalendarStatus.dataset.message = "true";
+  setGoogleCalendarStatus(error?.message || "Google Calendar could not connect. Please try again.");
+  renderGoogleCalendarSettings();
+}
+
+async function connectGoogleCalendar() {
+  const clientId = (googleClientIdInput?.value || state.settings.googleClientId || "").trim();
+  if (!clientId) {
+    if (googleCalendarStatus) googleCalendarStatus.dataset.message = "true";
+    setGoogleCalendarStatus("Please paste your Google OAuth Client ID first. README has the setup steps.");
+    googleClientIdInput?.focus();
+    return;
+  }
+  state.settings.googleClientId = clientId;
+  persist();
+  try {
+    setGoogleCalendarStatus("Opening Google permission…");
+    await loadGoogleIdentityScript();
+    googleTokenClient = window.google.accounts.oauth2.initTokenClient({
+      client_id: clientId,
+      scope: "https://www.googleapis.com/auth/calendar.readonly",
+      callback: async (response) => {
+        if (response.error || !response.access_token) {
+          handleGoogleError(new Error("Google permission was not granted. Tracker did not connect."));
+          return;
+        }
+        googleAccessToken = response.access_token;
+        try {
+          await fetchGoogleCalendarsAndEvents();
+        } catch (error) {
+          handleGoogleError(error);
+        }
+      },
+      error_callback: () => handleGoogleError(new Error("Google sign-in was closed or blocked. Please try again."))
+    });
+    googleTokenClient.requestAccessToken({ prompt: state.settings.googleConnected ? "" : "consent" });
+  } catch (error) {
+    handleGoogleError(error);
   }
 }
 
@@ -592,7 +802,7 @@ if ("serviceWorker" in navigator) {
   window.addEventListener("load", async () => {
     try {
       serviceWorkerRegistration = await navigator.serviceWorker.register(
-        "./service-worker.js?v=20261221-11"
+        "./service-worker.js?v=20261221-12"
       );
       if (serviceWorkerRegistration.waiting && navigator.serviceWorker.controller) {
         markUpdateAvailable();
@@ -639,11 +849,10 @@ if (updateAppBtn) {
   });
 }
 
-function renderSettingsOptions() {
-  if (!emojiOptions || !appColorOptions || !headingFontOptions || !bodyFontOptions) return;
-
-  emojiOptions.innerHTML = "";
-  PROFILE_EMOJIS.forEach((emoji) => {
+function renderEmojiButtons(container, emojis) {
+  if (!container) return;
+  container.innerHTML = "";
+  emojis.forEach((emoji) => {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "emoji-option";
@@ -653,11 +862,25 @@ function renderSettingsOptions() {
     button.addEventListener("click", () => {
       state.settings.profileEmoji = emoji;
       state.settings.profilePhoto = "";
+      state.settings.recentEmojis = window.Routine.addRecentEmoji(state.settings.recentEmojis, emoji, PROFILE_EMOJIS);
       applySettings();
       persist();
     });
-    emojiOptions.appendChild(button);
+    container.appendChild(button);
   });
+}
+
+function renderSettingsOptions() {
+  if (!emojiOptions || !appColorOptions || !headingFontOptions || !bodyFontOptions) return;
+
+  renderEmojiButtons(recentEmojiOptions, state.settings.recentEmojis);
+  renderEmojiButtons(emojiOptions, PROFILE_EMOJIS);
+  if (removePhotoBtn) {
+    removePhotoBtn.textContent = state.settings.profilePhoto ? "Use emoji" : "Choose emoji";
+    removePhotoBtn.title = state.settings.profilePhoto
+      ? "Remove profile photo and use an emoji"
+      : "Open emoji list";
+  }
 
   const isDark = state.settings.theme === "dark";
   appColorOptions.innerHTML = "";
@@ -692,6 +915,7 @@ function renderSettingsOptions() {
   if (profileNameInput && document.activeElement !== profileNameInput) {
     profileNameInput.value = state.settings.profileName;
   }
+  validateProfileName(false);
   if (textSizeOptions) {
     textSizeOptions.innerHTML = "";
     [["small", "Small"], ["medium", "Medium"], ["large", "Large"]].forEach(([id, label]) => {
@@ -711,10 +935,12 @@ function renderSettingsOptions() {
     });
   }
   if (reminderEnabledInput) reminderEnabledInput.checked = state.settings.reminderEnabled;
+  if (reminderBell) reminderBell.textContent = state.settings.reminderEnabled ? "🔔" : "🔕";
   if (reminderTimeInput && document.activeElement !== reminderTimeInput) {
     reminderTimeInput.value = state.settings.reminderTime;
   }
   updateNotificationStatus();
+  renderGoogleCalendarSettings();
 
   const renderFontOptions = (container, settingKey) => {
     container.innerHTML = "";
@@ -742,7 +968,19 @@ if (profileBtn) {
   profileBtn.addEventListener("click", () => {
     if (!isStandaloneApp) return;
     settingsOverlay.hidden = false;
-    closeSettingsBtn.focus();
+    if (!window.Routine.isValidProfileName(state.settings.profileName)) {
+      validateProfileName(true);
+      profileNameInput?.focus();
+    } else {
+      closeSettingsBtn.focus();
+    }
+  });
+}
+if (settingsAvatarBtn) {
+  settingsAvatarBtn.addEventListener("click", () => {
+    if (!emojiPicker) return;
+    emojiPicker.hidden = !emojiPicker.hidden;
+    settingsAvatarBtn.setAttribute("aria-expanded", String(!emojiPicker.hidden));
   });
 }
 if (closeSettingsBtn) {
@@ -772,6 +1010,8 @@ if (themeSwitch) {
 if (removePhotoBtn) {
   removePhotoBtn.addEventListener("click", () => {
     state.settings.profilePhoto = "";
+    if (emojiPicker) emojiPicker.hidden = false;
+    if (settingsAvatarBtn) settingsAvatarBtn.setAttribute("aria-expanded", "true");
     applySettings();
     persist();
   });
@@ -793,6 +1033,7 @@ if (profilePhotoInput) {
       const height = image.height * scale;
       context.drawImage(image, (size - width) / 2, (size - height) / 2, width, height);
       state.settings.profilePhoto = canvas.toDataURL("image/jpeg", 0.82);
+      if (emojiPicker) emojiPicker.hidden = true;
       URL.revokeObjectURL(objectUrl);
       profilePhotoInput.value = "";
       applySettings();
@@ -824,20 +1065,32 @@ if (customColorInput) {
   });
 }
 if (profileNameInput) {
-  profileNameInput.addEventListener("input", () => {
-    state.settings.profileName = profileNameInput.value.trim().slice(0, 60);
-    if (profileNameDisplay) {
-      profileNameDisplay.textContent = state.settings.profileName || "Emoji or profile photo";
+  profileNameInput.addEventListener("input", () => validateProfileName(true));
+  profileNameInput.addEventListener("blur", () => validateProfileName(true));
+}
+if (saveProfileBtn) {
+  saveProfileBtn.addEventListener("click", () => {
+    if (!validateProfileName(true)) {
+      profileNameInput?.focus();
+      return;
     }
+    state.settings.profileName = profileNameInput.value.trim().slice(0, 60);
+    applySettings();
     persist();
+    setStorageStatus(`💾 Profile saved · ${formatSaveTime()}`);
   });
 }
 if (reminderEnabledInput) {
-  reminderEnabledInput.addEventListener("change", () => {
+  reminderEnabledInput.addEventListener("change", async () => {
     state.settings.reminderEnabled = reminderEnabledInput.checked;
     state.settings.reminderSnoozedUntil = "";
     reminderShownForDate = "";
+    if (reminderBell) reminderBell.textContent = state.settings.reminderEnabled ? "🔔" : "🔕";
+    if (state.settings.reminderEnabled && "Notification" in window && Notification.permission === "default") {
+      try { await Notification.requestPermission(); } catch {}
+    }
     persist();
+    updateNotificationStatus();
     checkSaveDayReminder();
   });
 }
@@ -862,22 +1115,45 @@ function updateNotificationStatus() {
       : permission === "unsupported"
         ? "This browser does not support notifications; the in-app reminder can still show."
         : "Notifications are optional.";
-  reminderStatus.textContent =
-    `Tracker shows an in-app reminder when it is open. ${permissionText} A browser notification may not arrive if Tracker or the browser is closed.`;
-  if (notificationPermissionBtn) {
-    notificationPermissionBtn.disabled = permission === "granted" || permission === "unsupported";
-    notificationPermissionBtn.textContent = permission === "granted" ? "Notifications allowed" : "Allow notifications";
-  }
+  reminderStatus.textContent = state.settings.reminderEnabled
+    ? `🔔 Reminder is ON for ${window.Routine.formatClockTime(state.settings.reminderTime)}. Tracker shows an in-app reminder when it is open. ${permissionText} A browser notification may not arrive if Tracker or the browser is closed.`
+    : "🔕 Reminder is OFF. Tracker will send no reminder notification.";
 }
 
-if (notificationPermissionBtn) {
-  notificationPermissionBtn.addEventListener("click", async () => {
-    if (!("Notification" in window)) {
-      updateNotificationStatus();
+if (googleClientIdInput) {
+  googleClientIdInput.addEventListener("change", () => {
+    state.settings.googleClientId = googleClientIdInput.value.trim().slice(0, 300);
+    persist();
+    renderGoogleCalendarSettings();
+  });
+}
+if (googleConnectBtn) googleConnectBtn.addEventListener("click", connectGoogleCalendar);
+if (googleRefreshBtn) {
+  googleRefreshBtn.addEventListener("click", async () => {
+    if (!googleAccessToken) {
+      await connectGoogleCalendar();
       return;
     }
-    try { await Notification.requestPermission(); } catch {}
-    updateNotificationStatus();
+    try {
+      await fetchGoogleCalendarsAndEvents();
+    } catch (error) {
+      handleGoogleError(error);
+    }
+  });
+}
+if (googleDisconnectBtn) {
+  googleDisconnectBtn.addEventListener("click", () => {
+    googleAccessToken = "";
+    state.settings.googleConnected = false;
+    state.settings.googleCalendars = [];
+    state.settings.googleCalendarIds = [];
+    state.settings.googleEvents = [];
+    state.settings.googleLastSync = "";
+    if (googleCalendarStatus) delete googleCalendarStatus.dataset.message;
+    setGoogleCalendarStatus("Disconnected. Google Calendar events were removed from Tracker. Your Client ID is kept for reconnecting.");
+    persist();
+    applySettings();
+    render();
   });
 }
 
@@ -991,6 +1267,102 @@ function buildKeepForNextDayControl(initialValue = true) {
   text.textContent = "Keep for next day";
   label.append(input, roundCheck, text);
   return { element: label, input, getValue: () => input.checked };
+}
+
+
+function calendarEventTimeLabel(event) {
+  if (event.allDay) return "All day";
+  const start = new Date(event.start);
+  const end = new Date(event.end || event.start);
+  const format = (date) => date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  return Number.isNaN(end.getTime()) || end <= start ? format(start) : `${format(start)}-${format(end)}`;
+}
+
+function renderSchedule() {
+  if (!scheduleSection || !scheduleList || !overlapList) return;
+  const selectedIds = new Set(state.settings.googleCalendarIds);
+  const events = window.Routine.normalizeCalendarEvents(state.settings.googleEvents)
+    .filter((event) => !selectedIds.size || selectedIds.has(event.calendarId))
+    .filter((event) => event.allDay
+      ? event.start.slice(0, 10) <= todayKey && (!event.end || event.end.slice(0, 10) > todayKey)
+      : window.Routine.localDateKey(new Date(event.start)) === todayKey);
+  const showSchedule = activePage === "today" && (state.settings.googleConnected || events.length > 0);
+  scheduleSection.hidden = !showSchedule;
+  scheduleList.innerHTML = "";
+  overlapList.innerHTML = "";
+  if (!showSchedule) return;
+
+  if (!events.length) {
+    const empty = document.createElement("p");
+    empty.className = "muted";
+    empty.textContent = "No Google Calendar events today.";
+    scheduleList.appendChild(empty);
+  }
+  events.forEach((event) => {
+    const row = document.createElement("div");
+    row.className = "schedule-row";
+    const main = document.createElement("div");
+    const title = document.createElement("strong");
+    title.textContent = `${calendarEventTimeLabel(event)} · ${event.title}`;
+    const detail = document.createElement("small");
+    detail.textContent = [event.source, event.calendarName, event.location].filter(Boolean).join(" · ");
+    main.append(title, detail);
+    row.appendChild(main);
+    if (event.htmlLink) {
+      const link = document.createElement("a");
+      link.href = event.htmlLink;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = "Open";
+      row.appendChild(link);
+    }
+    scheduleList.appendChild(row);
+  });
+
+  const overlaps = window.Routine.findCalendarOverlaps(
+    state.tasks,
+    events,
+    todayKey,
+    state.settings.overlapDismissals
+  );
+  overlaps.forEach((overlap) => {
+    const warning = document.createElement("div");
+    warning.className = "overlap-warning";
+    const text = document.createElement("p");
+    const suggestion = overlap.suggestedStartTime
+      ? ` Suggested: move ${overlap.taskTitle} to ${window.Routine.formatTimeRange(overlap.suggestedStartTime, overlap.suggestedEndTime)}.`
+      : " No free time found today.";
+    text.textContent = `⚠️ Time overlap: ${overlap.eventTitle} (${window.Routine.formatTimeRange(overlap.eventStartTime, overlap.eventEndTime)}) overlaps ${overlap.taskTitle} (${window.Routine.formatTimeRange(overlap.taskStartTime, overlap.taskEndTime)}).${suggestion}`;
+    const actions = document.createElement("div");
+    actions.className = "button-row";
+    if (overlap.suggestedStartTime) {
+      const moveBtn = document.createElement("button");
+      moveBtn.type = "button";
+      moveBtn.textContent = `Move task to ${window.Routine.formatClockTime(overlap.suggestedStartTime)}`;
+      moveBtn.addEventListener("click", () => {
+        const task = state.tasks.find((candidate) => candidate.id === overlap.taskId);
+        if (!task) return;
+        task.startTime = overlap.suggestedStartTime;
+        task.endTime = overlap.suggestedEndTime;
+        task.time = window.Routine.formatTimeRange(task.startTime, task.endTime);
+        persist();
+        render();
+      });
+      actions.appendChild(moveBtn);
+    }
+    const keepBtn = document.createElement("button");
+    keepBtn.type = "button";
+    keepBtn.className = "secondary";
+    keepBtn.textContent = "Keep both";
+    keepBtn.addEventListener("click", () => {
+      state.settings.overlapDismissals = [...new Set([...state.settings.overlapDismissals, overlap.key])].slice(-200);
+      persist();
+      render();
+    });
+    actions.appendChild(keepBtn);
+    warning.append(text, actions);
+    overlapList.appendChild(warning);
+  });
 }
 
 function renderFilters() {
@@ -1266,10 +1638,13 @@ function renderTask(item) {
   const icons = symbolText(item.symbols);
   title.textContent = icons ? `${icons} ${item.title}` : item.title;
   text.appendChild(title);
-  if (item.time) {
+  const displayTime = item.startTime && item.endTime
+    ? window.Routine.formatTimeRange(item.startTime, item.endTime)
+    : item.time;
+  if (displayTime) {
     const time = document.createElement("div");
     time.className = "item-time";
-    time.textContent = item.time;
+    time.textContent = displayTime;
     text.appendChild(time);
   }
   if ((activePage === "study" || activePage === "life") && item.dueDate) {
@@ -1309,9 +1684,34 @@ function renderTask(item) {
     titleInput.setAttribute("aria-label", "Task title");
     const timeInput = document.createElement("input");
     timeInput.type = "text";
-    timeInput.value = item.time || "";
-    timeInput.placeholder = "Time (optional)";
-    timeInput.setAttribute("aria-label", "Task time");
+    timeInput.value = item.startTime && item.endTime ? "" : (item.time || "");
+    timeInput.placeholder = "Time label (optional)";
+    timeInput.setAttribute("aria-label", "Task time label");
+    const timeFields = document.createElement("div");
+    timeFields.className = "time-fields";
+    const startWrap = document.createElement("label");
+    startWrap.className = "time-field";
+    const startLabel = document.createElement("span");
+    startLabel.textContent = "Start time";
+    const startTimeInput = document.createElement("input");
+    startTimeInput.type = "time";
+    startTimeInput.value = item.startTime || "";
+    startTimeInput.setAttribute("aria-label", "Task start time");
+    startWrap.append(startLabel, startTimeInput);
+    const endWrap = document.createElement("label");
+    endWrap.className = "time-field";
+    const endLabel = document.createElement("span");
+    endLabel.textContent = "End time";
+    const endTimeInput = document.createElement("input");
+    endTimeInput.type = "time";
+    endTimeInput.value = item.endTime || "";
+    endTimeInput.setAttribute("aria-label", "Task end time");
+    endWrap.append(endLabel, endTimeInput);
+    timeFields.append(startWrap, endWrap);
+    const timeError = document.createElement("p");
+    timeError.className = "form-error";
+    timeError.setAttribute("role", "alert");
+    timeError.hidden = true;
     const descriptionInput = document.createElement("textarea");
     descriptionInput.value = item.description || "";
     descriptionInput.placeholder = "Description (optional)";
@@ -1373,13 +1773,23 @@ function renderTask(item) {
       showUndoDelete();
     });
     editActions.append(saveBtn, cancelBtn, deleteBtn);
-    form.append(titleInput, timeInput, descriptionInput, dueDateWrap, symbolField, keepControl.element, editActions);
+    form.append(titleInput, timeInput, timeFields, timeError, descriptionInput, dueDateWrap, symbolField, keepControl.element, editActions);
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       const nextTitle = titleInput.value.trim();
       if (!nextTitle) return;
+      const timeValidation = window.Routine.validateTaskTimes(startTimeInput.value, endTimeInput.value);
+      if (!timeValidation.ok) {
+        timeError.textContent = timeValidation.message;
+        timeError.hidden = false;
+        return;
+      }
       item.title = nextTitle;
-      item.time = timeInput.value.trim();
+      item.startTime = timeValidation.startTime;
+      item.endTime = timeValidation.endTime;
+      item.time = item.startTime && item.endTime
+        ? window.Routine.formatTimeRange(item.startTime, item.endTime)
+        : timeInput.value.trim();
       item.description = descriptionInput.value.trim();
       item.symbols = getSymbols();
       if (activePage === "study" || activePage === "life") item.dueDate = dueDateInput.value || "";
@@ -1458,6 +1868,7 @@ function render() {
   pageTitle.textContent = PAGE_CONFIG[activePage].title;
   addTitle.textContent = PAGE_CONFIG[activePage].addTitle;
   saveDayBtn.hidden = activePage !== "today";
+  renderSchedule();
   renderFilters();
 
   const visibleTasks = window.Routine.filterTasks(pageTasks(), pageDoneIds(), activeFilter);
@@ -1581,6 +1992,18 @@ addForm.addEventListener("submit", (event) => {
   event.preventDefault();
   const title = document.querySelector("#newTitle").value.trim();
   const time = document.querySelector("#newTime").value.trim();
+  const startTime = document.querySelector("#newStartTime")?.value || "";
+  const endTime = document.querySelector("#newEndTime")?.value || "";
+  const timeValidation = window.Routine.validateTaskTimes(startTime, endTime);
+  const newTimeError = document.querySelector("#newTimeError");
+  if (!timeValidation.ok) {
+    if (newTimeError) {
+      newTimeError.textContent = timeValidation.message;
+      newTimeError.hidden = false;
+    }
+    return;
+  }
+  if (newTimeError) newTimeError.hidden = true;
   const description = document.querySelector("#newDescription").value.trim();
   const dueDate = document.querySelector("#newDueDate")?.value || "";
   const keepForNextDay = document.querySelector("#newKeepForNextDay")?.checked !== false;
@@ -1588,7 +2011,11 @@ addForm.addEventListener("submit", (event) => {
   pageTasks().push(normalizeTask({
     id: `custom-${Date.now()}-${Math.random().toString(16).slice(2)}`,
     title,
-    time,
+    time: timeValidation.startTime && timeValidation.endTime
+      ? window.Routine.formatTimeRange(timeValidation.startTime, timeValidation.endTime)
+      : time,
+    startTime: timeValidation.startTime,
+    endTime: timeValidation.endTime,
     description,
     symbols: getNewSymbols(),
     dueDate: activePage === "study" || activePage === "life" ? dueDate : "",
@@ -1637,8 +2064,17 @@ function downloadFile(fileName, contents, type) {
 exportCsvBtn.addEventListener("click", () => {
   downloadFile(`tracker-history-${todayKey}.csv`, window.Routine.buildCsv(state.days), "text/csv;charset=utf-8");
 });
-exportJsonBtn.addEventListener("click", () => {
+async function backupNow() {
   downloadFile(`tracker-backup-${todayKey}.json`, JSON.stringify(state, null, 2), "application/json;charset=utf-8");
+  if (storageMode === "folder" && dataFolderHandle) {
+    const result = await persist(true);
+    if (result.ok) setStorageStatus(`💾 Backup downloaded and saved to ${dataFolderHandle.name}/backups · ${formatSaveTime()}`);
+  } else {
+    setStorageStatus(`💾 Backup JSON downloaded · ${formatSaveTime()}`);
+  }
+}
+document.querySelectorAll(".backup-now-btn").forEach((button) => {
+  button.addEventListener("click", backupNow);
 });
 importJsonInput.addEventListener("change", async () => {
   const file = importJsonInput.files && importJsonInput.files[0];

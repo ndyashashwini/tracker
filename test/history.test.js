@@ -24,6 +24,15 @@ const {
   dueDateLabel,
   searchAll,
   shouldShowReminder,
+  addRecentEmoji,
+  normalizeRecentEmojis,
+  isValidProfileName,
+  parseLegacyTimeRange,
+  validateTaskTimes,
+  normalizeCalendarList,
+  normalizeCalendarEvent,
+  normalizeCalendarEvents,
+  findCalendarOverlaps,
   APP_VERSION,
   WHATS_NEW
 } = require("../routine");
@@ -80,7 +89,7 @@ test("csv export includes saved task details", () => {
     )
   };
   const csv = buildCsv(days);
-  assert.match(csv, /date,task,time,description,symbols,due_date,done,day_percent,daily_note,saved_at/);
+  assert.match(csv, /date,task,time,start_time,end_time,description,symbols,due_date,done,day_percent,daily_note,saved_at/);
   assert.match(csv, /"Workout, evening"/);
   assert.match(csv, /yes,100/);
 });
@@ -243,7 +252,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   const styles = fs.readFileSync(path.join(root, "styles.css"), "utf8");
   const worker = fs.readFileSync(path.join(root, "service-worker.js"), "utf8");
 
-  assert.equal(APP_VERSION, "20261221-11");
+  assert.equal(APP_VERSION, "20261221-12");
   assert.ok(WHATS_NEW.length >= 5);
   assert.match(template, /id="searchBtn"[^>]*>🔎/);
   assert.ok(template.indexOf('id="searchBtn"') < template.indexOf('id="profileBtn"'));
@@ -261,7 +270,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   assert.match(template, /Save-day reminder/);
   assert.match(template, /What's new/);
   assert.match(template, /Task deleted/);
-  assert.match(template, /20261221-11/);
+  assert.match(template, /20261221-12/);
 
   assert.match(appScript, /searchAll\(state, query, todayKey\)/);
   assert.match(appScript, /addRecentColor/);
@@ -277,7 +286,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   assert.match(appScript, /shouldShowReminder/);
   assert.match(appScript, /Notification\.requestPermission/);
   assert.match(appScript, /whatsNewSeenVersion/);
-  assert.match(appScript, /service-worker\.js\?v=20261221-11/);
+  assert.match(appScript, /service-worker\.js\?v=20261221-12/);
   assert.doesNotMatch(appScript, /APP_COLORS|color\.light|color\.dark/);
 
   assert.match(styles, /\.profile-btn \{[^}]*width: 52px;[^}]*min-width: 52px;[^}]*max-width: 52px;[^}]*height: 52px;[^}]*flex: 0 0 52px;/s);
@@ -288,5 +297,116 @@ test("expanded design UI markers are present and superseded controls are gone", 
   assert.match(styles, /\.search-line \{[^}]*border-bottom: 2px solid var\(--accent\);[^}]*background: transparent;/s);
   assert.match(styles, /html\[data-theme="dark"\] \{[^}]*--accent: #f5f3ef;[^}]*--accent-soft: #343943;/s);
   assert.doesNotMatch(styles, /#62b98d|accent-color/);
-  assert.match(worker, /tracker-v11/);
+  assert.match(worker, /tracker-v12/);
+});
+
+
+test("recent emojis dedupe, move to front, and cap at four", () => {
+  assert.deepEqual(addRecentEmoji(["🌸", "🦋", "🌙", "⭐"], "🌙"), ["🌙", "🌸", "🦋", "⭐"]);
+  assert.deepEqual(addRecentEmoji(["🌸", "🦋", "🌙", "⭐"], "🐱"), ["🐱", "🌸", "🦋", "🌙"]);
+  assert.deepEqual(normalizeRecentEmojis(["🌸", "🌸", "bad"]), ["🌸"]);
+  const settings = normalizeSettings({ profileEmoji: "🦋" });
+  assert.deepEqual(settings.recentEmojis, ["🦋"]);
+});
+
+test("profile name is mandatory and cannot be blank", () => {
+  assert.equal(isValidProfileName("Yashashwini"), true);
+  assert.equal(isValidProfileName("  "), false);
+  const template = fs.readFileSync(path.join(root, "page-template.js"), "utf8");
+  const appScript = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  assert.match(template, /Profile name <span class="required-mark"/);
+  assert.match(template, /id="profileNameInput"[^>]*required/);
+  assert.match(template, /Profile name is required/);
+  assert.doesNotMatch(template, /Profile name \(optional\)/);
+  assert.match(appScript, /validateProfileName\(true\)/);
+  assert.match(appScript, /saveProfileBtn\.disabled = !valid/);
+});
+
+test("task start/end times migrate legacy text and validate order", () => {
+  assert.deepEqual(parseLegacyTimeRange("7:00-9:00 AM"), { startTime: "07:00", endTime: "09:00" });
+  assert.deepEqual(parseLegacyTimeRange("6:30-7:00 PM"), { startTime: "18:30", endTime: "19:00" });
+  const migrated = normalizeTask({ id: "class", title: "Class", time: "7:00-9:00 AM" });
+  assert.equal(migrated.startTime, "07:00");
+  assert.equal(migrated.endTime, "09:00");
+  assert.equal(migrated.time, "7:00 AM-9:00 AM");
+  const labelOnly = normalizeTask({ id: "cook", title: "Cook", time: "Before 11:00 AM" });
+  assert.equal(labelOnly.time, "Before 11:00 AM");
+  assert.equal(validateTaskTimes("17:00", "17:30").ok, true);
+  assert.equal(validateTaskTimes("17:30", "17:00").ok, false);
+  assert.equal(validateTaskTimes("17:00", "").ok, false);
+  const snapshot = createSnapshot("2026-12-21", [migrated], ["class"]);
+  assert.equal(snapshot.tasks[0].startTime, "07:00");
+  assert.match(buildCsv({ "2026-12-21": snapshot }), /07:00,09:00/);
+});
+
+test("google calendar normalization and overlap suggestion", () => {
+  const calendars = normalizeCalendarList([
+    { id: "primary", summary: "Personal", primary: true },
+    { id: "birthdays", summary: "Birthdays" },
+    { id: "primary", summary: "Duplicate" }
+  ]);
+  assert.deepEqual(calendars.map((calendar) => calendar.id), ["primary", "birthdays"]);
+  const event = normalizeCalendarEvent({
+    id: "call1",
+    summary: "Project call",
+    start: { dateTime: "2026-12-21T17:00:00" },
+    end: { dateTime: "2026-12-21T17:45:00" }
+  }, calendars[0]);
+  assert.equal(event.source, "Google");
+  assert.equal(event.calendarName, "Personal");
+  assert.equal(normalizeCalendarEvents([event, event]).length, 1);
+  const overlaps = findCalendarOverlaps(
+    [{ id: "workout", title: "Workout", startTime: "17:00", endTime: "17:30" }],
+    [event],
+    "2026-12-21",
+    []
+  );
+  assert.equal(overlaps.length, 1);
+  assert.equal(overlaps[0].suggestedStartTime, "17:45");
+  assert.equal(overlaps[0].suggestedEndTime, "18:15");
+  assert.equal(findCalendarOverlaps(
+    [{ id: "workout", title: "Workout", startTime: "17:00", endTime: "17:30" }],
+    [event],
+    "2026-12-21",
+    [overlaps[0].key]
+  ).length, 0);
+});
+
+test("required updates UI: reminder switch, emoji picker, calendar, backup", () => {
+  const template = fs.readFileSync(path.join(root, "page-template.js"), "utf8");
+  const appScript = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
+
+  assert.match(template, /Remind me to save the day<\/span>\s*<span id="reminderBell"[^>]*>🔕<\/span>\s*<label class="small-switch">/);
+  assert.doesNotMatch(template + appScript, /Allow notifications|notificationPermissionBtn/);
+  assert.match(appScript, /Notification\.requestPermission/);
+  assert.match(appScript, /reminderBell\.textContent = state\.settings\.reminderEnabled \? "🔔" : "🔕"/);
+
+  assert.match(template, /id="settingsAvatarBtn"/);
+  assert.match(template, /id="emojiPicker"[^>]*hidden/);
+  assert.match(template, /Recent emojis/);
+  assert.match(template, /All emojis/);
+  assert.match(appScript, /addRecentEmoji/);
+  assert.match(template, />Use emoji</);
+
+  assert.match(template, /id="newStartTime" type="time"/);
+  assert.match(template, /id="newEndTime" type="time"/);
+  assert.match(appScript, /validateTaskTimes/);
+
+  assert.match(template, /Google Calendar/);
+  assert.match(template, /id="googleClientIdInput"/);
+  assert.match(template, /Connect Google Calendar/);
+  assert.match(template, /Today’s schedule/);
+  assert.match(appScript, /calendar\.readonly/);
+  assert.match(appScript, /calendarList/);
+  assert.match(appScript, /findCalendarOverlaps/);
+  assert.match(appScript, /Keep both/);
+  assert.match(readme, /https:\/\/ndyashashwini\.github\.io/);
+  assert.match(readme, /Do not copy or paste any client secret/);
+
+  assert.match(template, /Backup now \(JSON\)/);
+  assert.match(template, /Backup before sync/);
+  assert.match(template, /Restore backup/);
+  assert.match(appScript, /async function backupNow/);
+  assert.match(appScript, /persist\(true\)/);
 });
