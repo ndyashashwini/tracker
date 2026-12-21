@@ -34,7 +34,9 @@ const {
   normalizeCalendarEvents,
   findCalendarOverlaps,
   APP_VERSION,
-  WHATS_NEW
+  VERSION_HISTORY,
+  WHATS_NEW,
+  GOOGLE_AUTO_REFRESH_OPTIONS
 } = require("../routine");
 
 const root = path.join(__dirname, "..");
@@ -252,7 +254,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   const styles = fs.readFileSync(path.join(root, "styles.css"), "utf8");
   const worker = fs.readFileSync(path.join(root, "service-worker.js"), "utf8");
 
-  assert.equal(APP_VERSION, "20261221-13");
+  assert.equal(APP_VERSION, "20261221-14");
   assert.ok(WHATS_NEW.length >= 3);
   assert.match(template, /id="searchBtn"[^>]*>🔎/);
   assert.ok(template.indexOf('id="searchBtn"') < template.indexOf('id="profileBtn"'));
@@ -270,7 +272,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   assert.match(template, /Save-day reminder/);
   assert.match(template, /What's new/);
   assert.match(template, /Task deleted/);
-  assert.match(template, /20261221-13/);
+  assert.match(template, /20261221-14/);
 
   assert.match(appScript, /searchAll\(state, query, todayKey\)/);
   assert.match(appScript, /addRecentColor/);
@@ -286,7 +288,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   assert.match(appScript, /shouldShowReminder/);
   assert.match(appScript, /Notification\.requestPermission/);
   assert.match(appScript, /whatsNewSeenVersion/);
-  assert.match(appScript, /service-worker\.js\?v=20261221-13/);
+  assert.match(appScript, /service-worker\.js\?v=20261221-14/);
   assert.doesNotMatch(appScript, /APP_COLORS|color\.light|color\.dark/);
 
   assert.match(styles, /\.profile-btn \{[^}]*width: 52px;[^}]*min-width: 52px;[^}]*max-width: 52px;[^}]*height: 52px;[^}]*flex: 0 0 52px;/s);
@@ -297,7 +299,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   assert.match(styles, /\.search-line \{[^}]*border-bottom: 2px solid var\(--accent\);[^}]*background: transparent;/s);
   assert.match(styles, /html\[data-theme="dark"\] \{[^}]*--accent: #f5f3ef;[^}]*--accent-soft: #343943;/s);
   assert.doesNotMatch(styles, /#62b98d|accent-color/);
-  assert.match(worker, /tracker-v13/);
+  assert.match(worker, /tracker-v14/);
 });
 
 
@@ -455,4 +457,79 @@ test("required updates UI: reminder switch, emoji picker, calendar, backup", () 
   assert.match(template, /Restore backup/);
   assert.match(appScript, /async function backupNow/);
   assert.match(appScript, /persist\(true\)/);
+});
+
+
+test("landing page, settings sections, calendar auto-refresh, shared version history", () => {
+  const template = fs.readFileSync(path.join(root, "page-template.js"), "utf8");
+  const appScript = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  const styles = fs.readFileSync(path.join(root, "styles.css"), "utf8");
+
+  // Shared version history: What's new is the latest entry, prior versions kept
+  assert.equal(VERSION_HISTORY[0].version, APP_VERSION);
+  assert.deepEqual(WHATS_NEW, VERSION_HISTORY[0].changes);
+  assert.deepEqual(
+    VERSION_HISTORY.slice(0, 4).map((entry) => entry.version),
+    ["20261221-14", "20261221-13", "20261221-12", "20261221-11"]
+  );
+  assert.ok(VERSION_HISTORY.length >= 6);
+  assert.match(appScript, /VERSION_HISTORY\[0\]\.changes/);
+  assert.match(appScript, /renderVersionHistory\(landingVersionHistory\)/);
+  assert.match(appScript, /renderVersionHistory\(settingsVersionHistory\)/);
+
+  // Browser = landing only; standalone/local dev = app
+  assert.match(template, /dataset\.surface = standalone \|\| localDev \? "app" : "landing"/);
+  assert.match(template, /id="landingPage"/);
+  assert.match(template, /id="trackerApp"/);
+  assert.equal((template.match(/class="landing-picture[ "]/g) || []).length, 6);
+  for (const title of ["🏠 Today", "📚 Study", "🛒 Life", "📈 History", "📅 Calendar", "🌸 Profile"]) {
+    assert.ok(template.includes(title), title);
+  }
+  assert.match(template, /What Tracker helps with/);
+  assert.match(template, /How to install/);
+  assert.match(template, /Add to Home Screen/);
+  assert.match(template, /Chrome Apps/);
+  assert.match(template, /id="openAppGuidance"/);
+  assert.match(template, /id="landingVersionHistory"/);
+  assert.match(template, /Latest version <strong>20261221-14<\/strong>/);
+  assert.match(styles, /html\[data-surface="landing"\] #trackerApp/);
+  assert.match(styles, /html\[data-surface="app"\] #landingPage/);
+  // Landing never renders/persists the personal app
+  assert.match(appScript, /if \(!isLandingPage\) \{[\s\S]*initStorage\(\)/);
+  // Install controls live on the landing page, before the app markup
+  assert.ok(template.indexOf('id="installBtn"') < template.indexOf('id="trackerApp"'));
+  assert.ok(template.indexOf('id="installStatus"') < template.indexOf('id="trackerApp"'));
+
+  // Settings organised into the seven agreed sections, one panel at a time
+  for (const section of ["profile", "appearance", "reminder", "calendar", "data", "app", "uninstall"]) {
+    assert.match(template, new RegExp(`data-settings-section="${section}"`));
+    assert.match(template, new RegExp(`data-settings-panel="${section}"`));
+  }
+  assert.match(appScript, /function showSettingsSection\(sectionId\)/);
+  assert.match(styles, /\.settings-layout \{ display: grid; grid-template-columns: 196px/);
+  assert.match(styles, /\.settings-panel-section\[hidden\] \{ display: none; \}/);
+
+  // Calendar auto-refresh: only Manual / On app open / Every hour
+  assert.deepEqual(GOOGLE_AUTO_REFRESH_OPTIONS.map((option) => option.id), ["manual", "open", "hourly"]);
+  assert.equal(normalizeSettings({}).googleAutoRefresh, "manual");
+  assert.equal(normalizeSettings({ googleAutoRefresh: "hourly" }).googleAutoRefresh, "hourly");
+  assert.equal(normalizeSettings({ googleAutoRefresh: "weekly" }).googleAutoRefresh, "manual");
+  for (const mode of ["manual", "open", "hourly"]) {
+    assert.match(template, new RegExp(`data-google-auto-refresh="${mode}"[^>]*disabled`));
+  }
+  assert.doesNotMatch(template, /data-google-auto-refresh="(15|daily|weekly)"/);
+  // Disconnected: refresh/auto-refresh/choices disabled; connect/notes/client enabled
+  assert.match(template, /id="googleRefreshBtn"[^>]*disabled/);
+  assert.match(template, /id="googleDisconnectBtn"[^>]*disabled/);
+  assert.match(appScript, /googleRefreshBtn\.disabled = !connected/);
+  assert.match(appScript, /button\.disabled = !connected/);
+  assert.match(appScript, /input\.disabled = !connected/);
+  assert.match(appScript, /googleConnectBtn\.disabled = false/);
+  assert.match(appScript, /googleNotesBtn\.disabled = false/);
+  // Single hourly timer + in-flight guard, plain expired-permission message
+  assert.match(appScript, /if \(googleAutoRefreshTimer\) return;/);
+  assert.match(appScript, /60 \* 60 \* 1000/);
+  assert.match(appScript, /if \(googleRefreshPromise\) return googleRefreshPromise;/);
+  assert.match(appScript, /maybeAutoRefreshCalendarOnOpen/);
+  assert.match(appScript, /Google permission expired\. Please reconnect/);
 });

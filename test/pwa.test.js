@@ -38,5 +38,10 @@ test("app can be installed and opens without browser address bar", () => {
   const appScript = fs.readFileSync(path.join(root, "app.js"), "utf8");
   assert.match(buildScript, /Tracker is already installed on this device/);
   assert.match(appScript, /getInstalledRelatedApps/);
-  assert.match(appScript, /display-mode: standalone/);
+  // Standalone detection runs inline in the template before first paint,
+  // so the browser URL shows the landing page and the installed icon
+  // shows the full app with no flash of personal data.
+  assert.match(buildScript, /display-mode: standalone/);
+  assert.match(buildScript, /navigator\.standalone/);
+  assert.match(appScript, /dataset\.surface === "landing"/);
 });

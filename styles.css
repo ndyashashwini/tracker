@@ -918,3 +918,98 @@ html[data-theme="dark"] .overlap-warning { border-color: #d99a25; }
   margin-top: 16px;
 }
 .google-notes-actions button { min-width: 84px; }
+
+/* Landing page (browser) vs installed app surfaces */
+html[data-surface="landing"] #trackerApp,
+html[data-surface="landing"] #settingsOverlay,
+html[data-surface="landing"] #whatsNewOverlay,
+html[data-surface="landing"] #googleNotesOverlay,
+html[data-surface="landing"] #undoToast { display: none !important; }
+html[data-surface="app"] #landingPage { display: none !important; }
+
+.landing {
+  width: min(920px, 100%);
+  margin: 0 auto;
+  padding: 34px 18px 48px;
+  --landing-accent: #7c4dbd;
+  --landing-soft: #f1eaff;
+}
+.landing-hero { text-align: center; padding: 18px 10px 8px; }
+.landing-icon { border-radius: 20px; box-shadow: 0 14px 28px rgba(60,48,30,.16), 0 4px 0 rgba(124,77,189,.18); }
+.landing-hero h1 { color: #292133; }
+.landing-summary { max-width: 680px; margin: 14px auto 0; color: var(--muted); line-height: 1.65; font-size: 1.05rem; }
+.landing-install { margin-top: 20px; }
+.landing .install-btn { background: var(--landing-accent); color: #fff; padding: 13px 24px; font-size: 1.02rem; }
+.landing .install-status { color: var(--landing-accent); }
+.open-app-guidance {
+  max-width: 640px; margin: 0 auto 14px; padding: 13px 16px;
+  background: var(--landing-soft); border: 1px solid #d8c8ff; border-radius: 16px;
+  color: #292133; line-height: 1.55; font-weight: 650;
+}
+.open-app-guidance[hidden] { display: none; }
+.landing h2 { margin-top: 34px; }
+.landing-pictures { display: grid; grid-template-columns: repeat(3, 1fr); gap: 13px; }
+.landing-picture, .landing-card {
+  background: linear-gradient(160deg, #ffffff, #fffdf9);
+  border: 1px solid var(--border); border-radius: 22px; padding: 17px;
+  box-shadow: 0 14px 28px rgba(60,48,30,.09), 0 4px 0 rgba(124,77,189,.16), inset 0 1px 0 rgba(255,255,255,.6);
+}
+.landing-picture h3 { margin-top: 0; }
+.landing-picture p { color: var(--muted); line-height: 1.5; margin-bottom: 0; }
+.landing-picture-dark { background: linear-gradient(160deg, #292133, #17191d); color: #fff; }
+.landing-picture-dark p { color: #d8d0c4; }
+.mock-screen {
+  display: grid; gap: 7px; background: #f7f3ee; border-radius: 15px;
+  padding: 13px; font-size: .94rem; line-height: 1.45;
+}
+.landing-picture-dark .mock-screen { background: rgba(255,255,255,.08); }
+.mock-accent { color: var(--landing-accent); font-weight: 800; }
+.mock-percent { font-size: 2rem; line-height: 1; }
+.landing-example-note { text-align: center; }
+.landing-card { margin-top: 16px; }
+.landing-card h2 { margin-top: 0; }
+.landing-uses { color: var(--muted); line-height: 1.7; padding-left: 21px; margin-bottom: 0; }
+.landing-install-steps { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.landing-install-steps h3 { margin-top: 0; }
+.landing-install-steps ol { color: var(--muted); line-height: 1.65; padding-left: 20px; margin-bottom: 0; }
+.version-history { display: grid; gap: 10px; }
+.version-entry { border: 1px solid var(--border); border-radius: 16px; padding: 13px 15px; background: var(--card-soft); }
+.version-entry h4 { margin: 0 0 7px; }
+.version-entry ul { margin: 0; padding-left: 19px; color: var(--muted); line-height: 1.6; }
+.version-history-compact .version-entry { padding: 11px 13px; }
+
+/* Organised settings sections */
+.settings-panel { width: min(860px, 100%); }
+.settings-layout { display: grid; grid-template-columns: 196px minmax(0, 1fr); gap: 18px; margin-top: 16px; align-items: start; }
+.settings-nav {
+  display: grid; gap: 6px; background: #292133; border-radius: 20px; padding: 11px;
+  position: sticky; top: 0;
+}
+.settings-nav-btn {
+  background: transparent; color: #fff; text-align: left; box-shadow: none;
+  border-radius: 12px; padding: 11px 12px; font-weight: 700;
+}
+.settings-nav-btn:hover, .settings-nav-btn:active { transform: none; box-shadow: none; background: rgba(255,255,255,.10); }
+.settings-nav-btn.is-active { background: #f7f3ee; color: #292133; }
+.settings-nav-danger { color: #ffb4a8; }
+.settings-nav-danger.is-active { color: var(--danger); }
+.settings-panels { min-width: 0; }
+.settings-panel-section[hidden] { display: none; }
+.settings-panel-section .settings-section:first-child { border-top: 0; padding-top: 4px; }
+.settings-subheading { margin: 16px 0 9px; }
+.calendar-choice.is-disabled, .calendar-choices-disabled { opacity: .55; cursor: not-allowed; }
+#googleAutoRefreshOptions .font-option.is-selected { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+#googleAutoRefreshOptions .font-option:disabled { opacity: .45; filter: grayscale(1); }
+#googleRefreshBtn:disabled, #googleDisconnectBtn:disabled { opacity: .45; filter: grayscale(1); }
+
+@media (max-width: 720px) {
+  .landing-pictures { grid-template-columns: repeat(2, 1fr); }
+  .landing-install-steps { grid-template-columns: 1fr; }
+  .settings-layout { grid-template-columns: 1fr; }
+  .settings-nav { display: flex; overflow-x: auto; position: static; scrollbar-width: thin; }
+  .settings-nav-btn { flex: 0 0 auto; white-space: nowrap; }
+}
+@media (max-width: 460px) {
+  .landing-pictures { grid-template-columns: 1fr; }
+  .landing { padding-inline: 12px; }
+}

@@ -15,11 +15,83 @@
     { id: "shopping", icon: "🛒", label: "Shopping" }
   ];
 
-  const APP_VERSION = "20261221-13";
-  const WHATS_NEW = [
-    "Profile auto-saves; Save is now at the top-right",
-    "Selecting an emoji closes the emoji box",
-    "Tap 📝 near Google Calendar Connect for clear connection notes"
+  const APP_VERSION = "20261221-14";
+  // One shared list: the website landing page and the in-app What's new
+  // both read VERSION_HISTORY, so they can never disagree.
+  const VERSION_HISTORY = [
+    {
+      version: "20261221-14",
+      title: "Landing page + organised settings",
+      changes: [
+        "Website URL is now an info page with pictures, uses, install steps, and version history",
+        "Full Tracker opens only from the installed app icon",
+        "Settings organised into Profile, Appearance, Reminder, Calendar, Data & Backup, App & Version, and Uninstall",
+        "Calendar auto-refresh: Manual, On app open, or Every hour"
+      ]
+    },
+    {
+      version: "20261221-13",
+      title: "Save + calendar notes",
+      changes: [
+        "Profile auto-saves; Save is at the top-right and closes the profile popup",
+        "Selecting an emoji closes the emoji box",
+        "Tap 📝 near Google Calendar Connect for clear connection notes"
+      ]
+    },
+    {
+      version: "20261221-12",
+      title: "Reminder, calendar, and backup",
+      changes: [
+        "Remind me to save the day 🔔 switch with editable time",
+        "Emoji picker with last 4 recent emojis; profile name is mandatory",
+        "Task start/end times and read-only Google Calendar with overlap warning",
+        "Backup now and Restore backup"
+      ]
+    },
+    {
+      version: "20261221-11",
+      title: "Search, colours, and improvement",
+      changes: [
+        "Common search across Today, Study, Life, and History",
+        "Last 4 recent colours plus custom colour; dark mode colour lock",
+        "Keep for next day, round checkboxes, undo delete, due dates",
+        "Weekly improvement, daily note, and text size"
+      ]
+    },
+    {
+      version: "20261221-10",
+      title: "Pages, symbols, and settings",
+      changes: [
+        "Today, Study, Life, and History pages with one top tab bar",
+        "Profile/settings in the installed app; installed line only on the website",
+        "Task symbols, filters, plain Edit, and whole-bubble drag",
+        "Two font choices, light/dark switch, and update button"
+      ]
+    },
+    {
+      version: "20261221-9",
+      title: "Calm 3D + dark mode",
+      changes: [
+        "Previous calm colouring kept with soft 3D bubbles",
+        "Dark mode and Check for update controls added"
+      ]
+    },
+    {
+      version: "Earlier",
+      title: "Tracker becomes an installable app",
+      changes: [
+        "Renamed to Tracker with its own icon and standalone app window",
+        "Save day history, streak, consistency, export/import",
+        "Choose a TrackerData folder so clearing browser history keeps data safe",
+        "Drag-and-place task bubbles"
+      ]
+    }
+  ];
+  const WHATS_NEW = VERSION_HISTORY[0].changes;
+  const GOOGLE_AUTO_REFRESH_OPTIONS = [
+    { id: "manual", label: "Manual" },
+    { id: "open", label: "On app open" },
+    { id: "hourly", label: "Every hour" }
   ];
   const PROFILE_EMOJIS = ["🌸", "🦋", "🌙", "⭐", "🐱", "🌿", "🌻", "🍀", "💜", "☀️", "🌈", "🪷", "🐼", "🦊", "🐰", "🍓", "☕", "📚", "🎧", "🧘", "🌊", "🔥", "🍎", "🎨"];
   const LEGACY_APP_COLORS = {
@@ -387,6 +459,9 @@
       reminderSnoozedUntil: typeof settings.reminderSnoozedUntil === "string" ? settings.reminderSnoozedUntil : "",
       googleClientId: typeof settings.googleClientId === "string" ? settings.googleClientId.trim().slice(0, 300) : "",
       googleConnected: settings.googleConnected === true,
+      googleAutoRefresh: GOOGLE_AUTO_REFRESH_OPTIONS.some((option) => option.id === settings.googleAutoRefresh)
+        ? settings.googleAutoRefresh
+        : "manual",
       googleCalendars,
       googleCalendarIds,
       googleEvents: normalizeCalendarEvents(settings.googleEvents),
@@ -688,7 +763,9 @@
 
   return {
     APP_VERSION,
+    VERSION_HISTORY,
     WHATS_NEW,
+    GOOGLE_AUTO_REFRESH_OPTIONS,
     SYMBOLS,
     PROFILE_EMOJIS,
     FONTS,

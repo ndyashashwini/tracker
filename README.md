@@ -1,6 +1,6 @@
 # Tracker
 
-**Live app:** https://ndyashashwini.github.io/tracker/
+**Live site:** https://ndyashashwini.github.io/tracker/ — the browser URL is an info/landing page (pictures, uses, install steps, version history). The full Tracker app opens only from the installed icon.
 
 **Repository:** https://github.com/ndyashashwini/tracker
 
@@ -20,7 +20,7 @@ Routine included:
 
 Tracker has separate Today, Study, Life, and History pages behind one top tab bar, with one common plain search symbol beside the profile. Search checks all four tabs and groups results by tab. Tasks support start/end times plus an optional time label, up to two symbols, page filters, round checkboxes, plain Edit, description, Study/Life due dates, a small plain round “Keep for next day” checkbox (on by default), undo delete, and long-press whole-bubble drag reorder.
 
-The installed app also has My Profile/Settings with mandatory profile name, an emoji picker with last-four recent emojis or photo at a fixed size, light/dark switch, last-four recent colours plus a custom colour picker (disabled in dark mode), heading/body fonts, text size, save-day reminder, update, What's new, and uninstall guidance. Dark mode stays charcoal, grey, and soft white.
+The installed app also has My Profile/Settings organised into Profile, Appearance, Reminder, Calendar, Data & Backup, App & Version, and Uninstall sections, with mandatory profile name, an emoji picker with last-four recent emojis or photo at a fixed size, light/dark switch, last-four recent colours plus a custom colour picker (disabled in dark mode), heading/body fonts, text size, save-day reminder, update, What's new, and uninstall guidance. Dark mode stays charcoal, grey, and soft white.
 
 Personal data can be saved to a user-chosen TrackerData folder in Chrome, with automatic `tracker-data.json` and dated backups. Browser storage and JSON export/import are fallbacks, and Tracker shows the last saved place/time only after a successful write. Save day stores a daily snapshot and optional one-line daily note for History, weekly improvement, 7/30-day averages, consistency, and streak. CSV export includes start/end time, due date, and daily note.
 
@@ -48,11 +48,13 @@ One-time Google setup:
 7. Create the client and copy the **Client ID**. Do not copy or paste any client secret into Tracker.
 8. Open installed Tracker → profile → **Google Calendar**, paste the Client ID, tap **Connect Google Calendar**, allow read-only access, and choose calendars to pull.
 
-In Tracker Settings, tap the 📝 notes symbol near **Connect Google Calendar** for these steps inside the app; tap **OK** to close the notes. Only the Google Cloud Console link is shown there, and the remaining steps are plain text.
+In Tracker Settings → Calendar, tap the 📝 notes symbol near **Connect Google Calendar** for these steps inside the app; tap **OK** to close the notes. Only the Google Cloud Console link is shown there, and the remaining steps are plain text.
+
+Calendar auto-refresh can be **Manual**, **On app open**, or **Every hour** while Tracker is open. When disconnected, Refresh, auto-refresh, and calendar choices are disabled grey; Client ID, Connect, and 📝 stay enabled. If Google permission expires, Tracker asks you to reconnect.
 
 The Client ID is a public app identifier, not a password. Tracker stores it in your Tracker settings/data so you do not need to paste it every time. Google may ask you to reconnect when permission expires.
 
-The deployed site is also an installable web app. Install it or add it to the home screen/dock, then open it from its **Tracker** icon; it opens in standalone mode without the browser address bar.
+The deployed site is an installable web app. The browser URL shows only the landing/info page — no tasks or personal data. Install it (Mac Chrome install button, or iPhone Safari → Share → Add to Home Screen), then open it from its **Tracker** icon; it opens in standalone mode without the browser address bar. The landing page and the in-app What's new share one version-history list in `routine.js` (`VERSION_HISTORY`); add a short entry there for every release.
 
 ## Project structure
 
@@ -84,7 +86,7 @@ npm test
 npm start
 ```
 
-Open <http://localhost:8080>.
+Open <http://localhost:8080>. Localhost is treated as the installed app for development/testing, so the full Tracker opens there; the public browser URL shows the landing page.
 
 Health check:
 
@@ -118,7 +120,7 @@ docker build -t tracker .
 docker run --rm -p 8080:8080 tracker
 ```
 
-Open <http://localhost:8080>.
+Open <http://localhost:8080>. Localhost is treated as the installed app for development/testing, so the full Tracker opens there; the public browser URL shows the landing page.
 
 Or with Docker Compose:
 

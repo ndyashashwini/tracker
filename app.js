@@ -13,6 +13,12 @@ const emptyTasks = document.querySelector("#emptyTasks");
 const saveDayBtn = document.querySelector("#saveDayBtn");
 const installBtn = document.querySelector("#installBtn");
 const installStatus = document.querySelector("#installStatus");
+const openAppGuidance = document.querySelector("#openAppGuidance");
+const landingVersionHistory = document.querySelector("#landingVersionHistory");
+const settingsVersionHistory = document.querySelector("#settingsVersionHistory");
+const settingsNavButtons = [...document.querySelectorAll("[data-settings-section]")];
+const settingsPanels = [...document.querySelectorAll("[data-settings-panel]")];
+const googleAutoRefreshButtons = [...document.querySelectorAll("[data-google-auto-refresh]")];
 const profileBtn = document.querySelector("#profileBtn");
 const profileAvatar = document.querySelector("#profileAvatar");
 const searchBtn = document.querySelector("#searchBtn");
@@ -89,7 +95,7 @@ const pageTabs = [...document.querySelectorAll(".page-tab")];
 if (!window.Routine || typeof window.Routine.localDateKey !== "function") {
   if (!sessionStorage.getItem("tracker-cache-retry")) {
     sessionStorage.setItem("tracker-cache-retry", "true");
-    window.location.replace("./?refresh=13");
+    window.location.replace("./?refresh=14");
   }
   throw new Error("Tracker files are updating. Please refresh once.");
 }
@@ -108,9 +114,11 @@ let editingId = null;
 let installPrompt = null;
 let serviceWorkerRegistration = null;
 let updateAvailable = false;
-let isStandaloneApp =
-  window.matchMedia("(display-mode: standalone)").matches ||
-  window.navigator.standalone === true;
+// The inline surface check in page-template.js decides landing vs app
+// before first paint: standalone installed app (or localhost dev) = app,
+// normal browser URL = landing/info page only.
+const isLandingPage = document.documentElement.dataset.surface === "landing";
+let isStandaloneApp = !isLandingPage;
 let dataFolderHandle = null;
 let storageMode = "browser";
 let saveTimer = null;
@@ -127,6 +135,9 @@ let reminderShownForDate = "";
 let googleAccessToken = "";
 let googleTokenClient = null;
 let googleScriptPromise = null;
+let googleRefreshPromise = null;
+let googleAutoRefreshTimer = null;
+let googleOpenRefreshDone = false;
 
 todayEl.textContent = new Date().toLocaleDateString(undefined, {
   weekday: "long",
@@ -353,6 +364,29 @@ function autoSaveProfileName() {
   return true;
 }
 
+function renderVersionHistory(container) {
+  if (!container) return;
+  container.innerHTML = "";
+  window.Routine.VERSION_HISTORY.forEach((entry, index) => {
+    const article = document.createElement("article");
+    article.className = "version-entry";
+    const heading = document.createElement("h4");
+    heading.textContent = index === 0
+      ? `${entry.version} · Latest — ${entry.title}`
+      : index === 1
+        ? `${entry.version} · Previous — ${entry.title}`
+        : `${entry.version} — ${entry.title}`;
+    const list = document.createElement("ul");
+    entry.changes.forEach((change) => {
+      const item = document.createElement("li");
+      item.textContent = change;
+      list.appendChild(item);
+    });
+    article.append(heading, list);
+    container.appendChild(article);
+  });
+}
+
 function setGoogleCalendarStatus(message) {
   if (googleCalendarStatus) googleCalendarStatus.textContent = message;
 }
@@ -363,11 +397,27 @@ function renderGoogleCalendarSettings() {
   }
   const connected = state.settings.googleConnected;
   if (googleConnectBtn) {
-    googleConnectBtn.hidden = connected && Boolean(googleAccessToken);
+    googleConnectBtn.hidden = false;
+    googleConnectBtn.disabled = false;
     googleConnectBtn.textContent = connected ? "Reconnect Google Calendar" : "Connect Google Calendar";
   }
-  if (googleRefreshBtn) googleRefreshBtn.hidden = !connected;
-  if (googleDisconnectBtn) googleDisconnectBtn.hidden = !connected;
+  if (googleClientIdInput) googleClientIdInput.disabled = false;
+  if (googleNotesBtn) googleNotesBtn.disabled = false;
+  if (googleRefreshBtn) {
+    googleRefreshBtn.hidden = false;
+    googleRefreshBtn.disabled = !connected;
+  }
+  if (googleDisconnectBtn) {
+    googleDisconnectBtn.hidden = false;
+    googleDisconnectBtn.disabled = !connected;
+  }
+  googleAutoRefreshButtons.forEach((button) => {
+    const selected = button.dataset.googleAutoRefresh === state.settings.googleAutoRefresh;
+    button.disabled = !connected;
+    button.classList.toggle("is-selected", selected);
+    button.setAttribute("aria-pressed", String(selected));
+  });
+  scheduleGoogleAutoRefresh();
   if (googleCalendarChoices) {
     googleCalendarChoices.innerHTML = "";
     if (state.settings.googleCalendars.length) {
@@ -375,14 +425,22 @@ function renderGoogleCalendarSettings() {
       heading.className = "muted settings-note";
       heading.textContent = "Choose calendars to pull:";
       googleCalendarChoices.appendChild(heading);
+    } else {
+      const heading = document.createElement("p");
+      heading.className = "muted settings-note calendar-choices-disabled";
+      heading.textContent = connected
+        ? "Choose calendars to pull after reconnecting."
+        : "Choose calendars to pull: connect Google Calendar first.";
+      googleCalendarChoices.appendChild(heading);
     }
     state.settings.googleCalendars.forEach((calendar) => {
       const label = document.createElement("label");
-      label.className = "calendar-choice";
+      label.className = connected ? "calendar-choice" : "calendar-choice is-disabled";
       const input = document.createElement("input");
       input.type = "checkbox";
       input.className = "round-checkbox-input";
       input.checked = state.settings.googleCalendarIds.includes(calendar.id);
+      input.disabled = !connected;
       const roundCheck = document.createElement("span");
       roundCheck.className = "round-checkbox";
       roundCheck.setAttribute("aria-hidden", "true");
@@ -396,7 +454,7 @@ function renderGoogleCalendarSettings() {
         persist();
         render();
         if (googleAccessToken) {
-          await fetchGoogleEvents().catch((error) => handleGoogleError(error));
+          await refreshGoogleCalendar().catch((error) => handleGoogleError(error));
         } else {
           setGoogleCalendarStatus("Calendar choice saved. Reconnect Google Calendar to refresh events.");
         }
@@ -492,6 +550,57 @@ async function fetchGoogleCalendarsAndEvents() {
   await fetchGoogleEvents();
 }
 
+function refreshGoogleCalendar() {
+  if (googleRefreshPromise) return googleRefreshPromise;
+  googleRefreshPromise = (async () => {
+    try {
+      await fetchGoogleCalendarsAndEvents();
+    } finally {
+      googleRefreshPromise = null;
+    }
+  })();
+  return googleRefreshPromise;
+}
+
+function scheduleGoogleAutoRefresh() {
+  const shouldRun = !isLandingPage
+    && state.settings.googleConnected
+    && state.settings.googleAutoRefresh === "hourly";
+  if (!shouldRun) {
+    if (googleAutoRefreshTimer) clearInterval(googleAutoRefreshTimer);
+    googleAutoRefreshTimer = null;
+    return;
+  }
+  if (googleAutoRefreshTimer) return; // one timer only, never duplicate loops
+  googleAutoRefreshTimer = setInterval(() => {
+    if (!state.settings.googleConnected || state.settings.googleAutoRefresh !== "hourly") {
+      scheduleGoogleAutoRefresh();
+      return;
+    }
+    if (!googleAccessToken) {
+      if (googleCalendarStatus) googleCalendarStatus.dataset.message = "true";
+      setGoogleCalendarStatus("Google permission expired. Please reconnect Google Calendar to refresh.");
+      renderGoogleCalendarSettings();
+      return;
+    }
+    refreshGoogleCalendar().catch((error) => handleGoogleError(error));
+  }, 60 * 60 * 1000);
+}
+
+function maybeAutoRefreshCalendarOnOpen() {
+  if (isLandingPage || googleOpenRefreshDone) return;
+  googleOpenRefreshDone = true;
+  scheduleGoogleAutoRefresh();
+  if (!state.settings.googleConnected || state.settings.googleAutoRefresh !== "open") return;
+  if (!googleAccessToken) {
+    if (googleCalendarStatus) googleCalendarStatus.dataset.message = "true";
+    setGoogleCalendarStatus("Auto-refresh on app open is on. Reconnect Google Calendar once so Tracker can pull today's schedule.");
+    renderGoogleCalendarSettings();
+    return;
+  }
+  refreshGoogleCalendar().catch((error) => handleGoogleError(error));
+}
+
 function handleGoogleError(error) {
   if (error?.status === 401) googleAccessToken = "";
   if (googleCalendarStatus) googleCalendarStatus.dataset.message = "true";
@@ -522,7 +631,7 @@ async function connectGoogleCalendar() {
         }
         googleAccessToken = response.access_token;
         try {
-          await fetchGoogleCalendarsAndEvents();
+          await refreshGoogleCalendar();
         } catch (error) {
           handleGoogleError(error);
         }
@@ -540,6 +649,7 @@ function updateInstalledUi() {
   if (isStandaloneApp) {
     if (installBtn) installBtn.hidden = true;
     if (installStatus) installStatus.hidden = true;
+    if (openAppGuidance) openAppGuidance.hidden = true;
     try { localStorage.setItem("tracker-installed", "true"); } catch {}
   }
 }
@@ -551,6 +661,7 @@ function showInstalledStatusOnWebsite() {
   }
   if (installBtn) installBtn.hidden = true;
   if (installStatus) installStatus.hidden = false;
+  if (openAppGuidance) openAppGuidance.hidden = false;
   try { localStorage.setItem("tracker-installed", "true"); } catch {}
 }
 
@@ -576,6 +687,7 @@ window.addEventListener("beforeinstallprompt", (event) => {
   event.preventDefault();
   installPrompt = event;
   if (installStatus) installStatus.hidden = true;
+  if (openAppGuidance) openAppGuidance.hidden = true;
   if (installBtn) installBtn.hidden = false;
   try { localStorage.removeItem("tracker-installed"); } catch {}
 });
@@ -820,7 +932,7 @@ if ("serviceWorker" in navigator) {
   window.addEventListener("load", async () => {
     try {
       serviceWorkerRegistration = await navigator.serviceWorker.register(
-        "./service-worker.js?v=20261221-13"
+        "./service-worker.js?v=20261221-14"
       );
       if (serviceWorkerRegistration.waiting && navigator.serviceWorker.controller) {
         markUpdateAvailable();
@@ -983,9 +1095,26 @@ function renderSettingsOptions() {
   renderFontOptions(bodyFontOptions, "bodyFont");
 }
 
+function showSettingsSection(sectionId) {
+  settingsNavButtons.forEach((button) => {
+    const active = button.dataset.settingsSection === sectionId;
+    button.classList.toggle("is-active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+  settingsPanels.forEach((panel) => {
+    const active = panel.dataset.settingsPanel === sectionId;
+    panel.hidden = !active;
+    panel.classList.toggle("is-active", active);
+  });
+}
+settingsNavButtons.forEach((button) => {
+  button.addEventListener("click", () => showSettingsSection(button.dataset.settingsSection));
+});
+
 if (profileBtn) {
   profileBtn.addEventListener("click", () => {
     if (!isStandaloneApp) return;
+    showSettingsSection("profile");
     settingsOverlay.hidden = false;
     if (!window.Routine.isValidProfileName(state.settings.profileName)) {
       validateProfileName(true);
@@ -998,6 +1127,7 @@ if (profileBtn) {
 if (settingsAvatarBtn) {
   settingsAvatarBtn.addEventListener("click", () => {
     if (!emojiPicker) return;
+    showSettingsSection("profile");
     emojiPicker.hidden = !emojiPicker.hidden;
     settingsAvatarBtn.setAttribute("aria-expanded", String(!emojiPicker.hidden));
   });
@@ -1171,6 +1301,22 @@ if (googleClientIdInput) {
     renderGoogleCalendarSettings();
   });
 }
+googleAutoRefreshButtons.forEach((button) => {
+  button.addEventListener("click", () => {
+    if (!state.settings.googleConnected) return;
+    state.settings.googleAutoRefresh = button.dataset.googleAutoRefresh;
+    persist();
+    renderGoogleCalendarSettings();
+    if (googleCalendarStatus) googleCalendarStatus.dataset.message = "true";
+    setGoogleCalendarStatus(
+      state.settings.googleAutoRefresh === "manual"
+        ? "Calendar auto-refresh is Manual. Tap Refresh schedule when you want today's events."
+        : state.settings.googleAutoRefresh === "open"
+          ? "Calendar will auto-refresh on app open when Google permission is still valid."
+          : "Calendar will auto-refresh every hour while Tracker is open."
+    );
+  });
+});
 if (googleConnectBtn) googleConnectBtn.addEventListener("click", connectGoogleCalendar);
 if (googleRefreshBtn) {
   googleRefreshBtn.addEventListener("click", async () => {
@@ -1179,7 +1325,7 @@ if (googleRefreshBtn) {
       return;
     }
     try {
-      await fetchGoogleCalendarsAndEvents();
+      await refreshGoogleCalendar();
     } catch (error) {
       handleGoogleError(error);
     }
@@ -1188,6 +1334,8 @@ if (googleRefreshBtn) {
 if (googleDisconnectBtn) {
   googleDisconnectBtn.addEventListener("click", () => {
     googleAccessToken = "";
+    if (googleAutoRefreshTimer) clearInterval(googleAutoRefreshTimer);
+    googleAutoRefreshTimer = null;
     state.settings.googleConnected = false;
     state.settings.googleCalendars = [];
     state.settings.googleCalendarIds = [];
@@ -1231,7 +1379,7 @@ function maybeShowWhatsNew() {
   if (!whatsNewOverlay || state.settings.whatsNewSeenVersion === window.Routine.APP_VERSION) return;
   if (whatsNewList) {
     whatsNewList.innerHTML = "";
-    window.Routine.WHATS_NEW.forEach((item) => {
+    window.Routine.VERSION_HISTORY[0].changes.forEach((item) => {
       const li = document.createElement("li");
       li.textContent = item;
       whatsNewList.appendChild(li);
@@ -2140,20 +2288,25 @@ importJsonInput.addEventListener("change", async () => {
 });
 
 getNewSymbols = buildSymbolPicker(document.querySelector("#newSymbols"));
-applySettings();
+renderVersionHistory(landingVersionHistory);
+renderVersionHistory(settingsVersionHistory);
 updateInstalledUi();
 detectInstalledApp();
-render();
-initStorage().then(() => {
+if (!isLandingPage) {
   applySettings();
   render();
-  maybeShowWhatsNew();
-  checkSaveDayReminder();
-});
-setInterval(() => {
-  if (window.Routine.localDateKey() !== todayKey) {
-    window.location.reload();
-    return;
-  }
-  checkSaveDayReminder();
-}, 60000);
+  initStorage().then(() => {
+    applySettings();
+    render();
+    maybeShowWhatsNew();
+    checkSaveDayReminder();
+    maybeAutoRefreshCalendarOnOpen();
+  });
+  setInterval(() => {
+    if (window.Routine.localDateKey() !== todayKey) {
+      window.location.reload();
+      return;
+    }
+    checkSaveDayReminder();
+  }, 60000);
+}

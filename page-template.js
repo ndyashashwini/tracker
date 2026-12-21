@@ -1,4 +1,4 @@
-function renderPage({ assetBase = "./", assetVersion = "20261221-13", footer = "" } = {}) {
+function renderPage({ assetBase = "./", assetVersion = "20261221-14", footer = "" } = {}) {
   const asset = (file) => `${assetBase}${file}?v=${assetVersion}`;
   return `<!DOCTYPE html>
 <html lang="en" data-theme="light">
@@ -15,9 +15,73 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-13", footer = "
   <link rel="icon" type="image/png" sizes="64x64" href="${assetBase}icons/favicon.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="${assetBase}icons/apple-touch-icon.png" />
   <link rel="stylesheet" href="${asset("styles.css")}" />
+  <script>
+    (function () {
+      var standalone = window.matchMedia("(display-mode: standalone)").matches ||
+        window.matchMedia("(display-mode: fullscreen)").matches ||
+        window.matchMedia("(display-mode: minimal-ui)").matches ||
+        window.navigator.standalone === true;
+      var localDev = ["localhost", "127.0.0.1", "::1"].indexOf(window.location.hostname) !== -1 ||
+        window.location.protocol === "file:";
+      document.documentElement.dataset.surface = standalone || localDev ? "app" : "landing";
+    })();
+  </script>
 </head>
 <body>
-  <main class="app">
+  <main id="landingPage" class="landing" aria-label="About Tracker">
+    <header class="landing-hero">
+      <img class="landing-icon" src="${assetBase}icons/icon-192.png" alt="" width="72" height="72" />
+      <p class="eyebrow">Your calm daily companion</p>
+      <h1>Tracker 🌸</h1>
+      <p class="landing-summary">Daily routine, study, life tasks, calendar calls, and improvement history in one calm app. This website is only for information — the full Tracker app opens from its installed icon, so your tasks and personal data never show here.</p>
+      <div class="landing-install">
+        <button id="installBtn" class="install-btn" type="button" hidden>Install Tracker</button>
+        <p id="installStatus" class="install-status" hidden>✓ Tracker is already installed on this device.</p>
+        <p id="openAppGuidance" class="open-app-guidance" hidden>Open Tracker from its installed icon: on Mac look in Finder → Applications → Chrome Apps or your Dock; on iPhone tap the Tracker icon on your Home Screen.</p>
+        <p id="landingInstallNote" class="muted">Install Tracker once, then use it from its icon like a normal app — no address bar, and your data stays inside the app.</p>
+      </div>
+    </header>
+
+    <section aria-labelledby="landingPicturesTitle">
+      <h2 id="landingPicturesTitle">See Tracker</h2>
+      <div class="landing-pictures">
+        <article class="landing-picture"><h3>🏠 Today</h3><div class="mock-screen"><span>✓ Morning class</span><span>○ Cook before 11</span><span>○ Workout</span></div><p>Routine bubbles, round checks, drag and place.</p></article>
+        <article class="landing-picture"><h3>📚 Study</h3><div class="mock-screen"><span>○ Practice</span><span>○ Assignment</span><span class="mock-accent">Due Tomorrow</span></div><p>Class practice, symbols, and due dates.</p></article>
+        <article class="landing-picture"><h3>🛒 Life</h3><div class="mock-screen"><span>○ Buy vegetables</span><span>○ Doctor visit</span><span>○ Pay bill</span></div><p>Shopping, outing, and deadline tasks.</p></article>
+        <article class="landing-picture landing-picture-dark"><h3>📈 History</h3><div class="mock-screen"><strong class="mock-percent">72%</strong><span>This week · +8%</span><span>🔥 5 day streak</span></div><p>Weekly improvement, consistency, and streak.</p></article>
+        <article class="landing-picture"><h3>📅 Calendar</h3><div class="mock-screen"><span>10:00 Team call</span><span>⚠️ Overlap warning</span><span>Move / Keep both</span></div><p>Read-only Google schedule with overlap help.</p></article>
+        <article class="landing-picture"><h3>🌸 Profile</h3><div class="mock-screen"><span>Emoji / photo</span><span>Colour · fonts</span><span>Light / Dark</span></div><p>Make Tracker yours, inside the installed app.</p></article>
+      </div>
+      <p class="muted landing-example-note">Pictures use clean example tasks only — never your personal data.</p>
+    </section>
+
+    <section class="landing-card" aria-labelledby="landingUsesTitle">
+      <h2 id="landingUsesTitle">What Tracker helps with</h2>
+      <ul class="landing-uses">
+        <li>Follow your morning class, cooking before 11, practice, workout, evening discussion, and dinner routine.</li>
+        <li>Keep study and life tasks separate, with symbols, filters, due dates, and common search.</li>
+        <li>Save each day and watch History, streak, consistency, and weekly improvement grow.</li>
+        <li>See Google Calendar calls beside your tasks and decide what to do if times overlap.</li>
+        <li>Keep data in your chosen TrackerData folder, with backup, export, and restore.</li>
+      </ul>
+    </section>
+
+    <section class="landing-card" aria-labelledby="landingInstallTitle">
+      <h2 id="landingInstallTitle">How to install</h2>
+      <div class="landing-install-steps">
+        <div><h3>Mac · Chrome</h3><ol><li>Tap <strong>Install Tracker</strong> above if it is shown.</li><li>If it is not shown, use Chrome’s install icon in the address bar.</li><li>Open Tracker from Finder → Applications → Chrome Apps, or pin it to your Dock.</li></ol></div>
+        <div><h3>iPhone · Safari</h3><ol><li>Open this page in Safari.</li><li>Tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.</li><li>Name it Tracker, tap Add, and open it from the Home Screen icon.</li></ol></div>
+      </div>
+    </section>
+
+    <section class="landing-card" aria-labelledby="landingVersionsTitle">
+      <h2 id="landingVersionsTitle">Version history</h2>
+      <p class="muted">Latest version <strong>20261221-14</strong>. Previous versions and what changed in each version are listed below.</p>
+      <div id="landingVersionHistory" class="version-history"></div>
+    </section>
+  </main>
+
+  <main id="trackerApp" class="app">
     <header class="app-header">
       <div class="header-row">
         <div>
@@ -35,8 +99,6 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-13", footer = "
         <div class="progress-bar"><div id="progressFill"></div></div>
         <strong id="progressText">0 of 0 done</strong>
       </div>
-      <button id="installBtn" class="install-btn" type="button" hidden>Install app</button>
-      <p id="installStatus" class="install-status" hidden>✓ Tracker is already installed on this device.</p>
       <p id="lastSavedStatus" class="last-saved-status" role="status"></p>
       <div id="reminderBanner" class="reminder-banner" hidden>
         <span>🌙 Save your day?</span>
@@ -156,6 +218,18 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-13", footer = "
         </div>
       </div>
 
+      <div class="settings-layout">
+        <nav class="settings-nav" aria-label="Settings sections">
+          <button type="button" class="settings-nav-btn is-active" data-settings-section="profile" aria-pressed="true">🌸 Profile</button>
+          <button type="button" class="settings-nav-btn" data-settings-section="appearance" aria-pressed="false">🎨 Appearance</button>
+          <button type="button" class="settings-nav-btn" data-settings-section="reminder" aria-pressed="false">🔔 Reminder</button>
+          <button type="button" class="settings-nav-btn" data-settings-section="calendar" aria-pressed="false">📅 Calendar</button>
+          <button type="button" class="settings-nav-btn" data-settings-section="data" aria-pressed="false">💾 Data &amp; Backup</button>
+          <button type="button" class="settings-nav-btn" data-settings-section="app" aria-pressed="false">🧾 App &amp; Version</button>
+          <button type="button" class="settings-nav-btn settings-nav-danger" data-settings-section="uninstall" aria-pressed="false">🗑 Uninstall</button>
+        </nav>
+        <div class="settings-panels">
+      <div class="settings-panel-section is-active" data-settings-panel="profile">
       <div class="settings-section">
         <h3>Profile</h3>
         <label class="settings-field">
@@ -176,6 +250,8 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-13", footer = "
         </div>
       </div>
 
+      </div>
+      <div class="settings-panel-section" data-settings-panel="appearance" hidden>
       <div class="settings-section theme-row">
         <span>☀ Light&nbsp;&nbsp;☾ Dark</span>
         <button id="themeSwitch" class="theme-switch" type="button" role="switch" aria-checked="false" aria-label="Dark mode">
@@ -209,6 +285,8 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-13", footer = "
         <div id="textSizeOptions" class="font-options" aria-label="Choose text size"></div>
       </div>
 
+      </div>
+      <div class="settings-panel-section" data-settings-panel="reminder" hidden>
       <div class="settings-section">
         <h3>Save-day reminder</h3>
         <div class="reminder-row">
@@ -226,6 +304,8 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-13", footer = "
         <p id="reminderStatus" class="muted settings-note">Switch ON asks for notification permission if needed. Switch OFF sends no reminder notification. Tracker shows an in-app reminder when it is open; a browser notification may not arrive if Tracker or the browser is closed.</p>
       </div>
 
+      </div>
+      <div class="settings-panel-section" data-settings-panel="calendar" hidden>
       <div class="settings-section">
         <h3>Google Calendar</h3>
         <p class="muted settings-note">Read-only: Tracker pulls scheduled calls and important days. It cannot edit or delete calendar events.</p>
@@ -236,15 +316,26 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-13", footer = "
         <div class="button-row">
           <button id="googleConnectBtn" type="button">Connect Google Calendar</button>
           <button id="googleNotesBtn" class="notes-symbol-btn" type="button" aria-label="Open notes: how to connect Google Calendar" title="Notes: how to connect">📝</button>
-          <button id="googleRefreshBtn" class="secondary" type="button" hidden>Refresh schedule</button>
-          <button id="googleDisconnectBtn" class="secondary" type="button" hidden>Disconnect</button>
+          <button id="googleRefreshBtn" class="secondary" type="button" disabled>Refresh schedule</button>
+          <button id="googleDisconnectBtn" class="secondary" type="button" disabled>Disconnect</button>
         </div>
         <p id="googleCalendarStatus" class="muted settings-note" role="status">Not connected. Add your Google OAuth Client ID, then connect.</p>
+        <h4 class="settings-subheading">Auto-refresh</h4>
+        <div id="googleAutoRefreshOptions" class="font-options" aria-label="Choose calendar auto-refresh">
+          <button type="button" class="font-option" data-google-auto-refresh="manual" aria-pressed="true" disabled>Manual</button>
+          <button type="button" class="font-option" data-google-auto-refresh="open" aria-pressed="false" disabled>On app open</button>
+          <button type="button" class="font-option" data-google-auto-refresh="hourly" aria-pressed="false" disabled>Every hour</button>
+        </div>
+        <p class="muted settings-note">Auto-refresh works while Tracker is open and Google permission is still valid. If Google asks again, tap Reconnect.</p>
         <div id="googleCalendarChoices" class="calendar-choices" aria-label="Choose calendars to pull"></div>
       </div>
 
+      </div>
+      <div class="settings-panel-section" data-settings-panel="data" hidden>
       <div class="settings-section">
-        <h3>Backup before sync</h3>
+        <h3>Data &amp; Backup</h3>
+        <p class="muted settings-note">Your TrackerData folder, Save day history, and last saved status stay as they are. Export CSV is in History.</p>
+        <h4 class="settings-subheading">Backup before sync</h4>
         <p class="muted settings-note">Make a backup before future Firebase sync. Backup now downloads JSON and also saves a dated folder backup if your TrackerData folder is connected.</p>
         <div class="button-row">
           <button class="secondary backup-now-btn" type="button">Backup now</button>
@@ -252,17 +343,28 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-13", footer = "
         </div>
       </div>
 
+      </div>
+      <div class="settings-panel-section" data-settings-panel="app" hidden>
       <div class="settings-section">
+        <h3>App &amp; Version</h3>
         <button id="updateAppBtn" class="update-btn" type="button" disabled>Update app</button>
         <p id="updateStatus" class="update-status" role="status">No update available.</p>
-        <p class="muted settings-note">Tracker version <span id="appVersion">20261221-13</span></p>
+        <p class="muted settings-note">Tracker version <span id="appVersion">20261221-14</span></p>
+        <h4 class="settings-subheading">Version history</h4>
+        <div id="settingsVersionHistory" class="version-history version-history-compact"></div>
       </div>
 
+      </div>
+      <div class="settings-panel-section" data-settings-panel="uninstall" hidden>
       <div class="settings-section uninstall-section">
+        <h3>Uninstall</h3>
         <button id="uninstallBtn" class="uninstall-btn" type="button">Uninstall Tracker <span>›</span></button>
         <div id="uninstallHelp" class="uninstall-help" hidden>
           <p>Tracker cannot uninstall itself directly. On your Mac, open Finder → Applications → Chrome Apps, right-click Tracker, and choose the uninstall/remove option shown by Chrome.</p>
           <p>Your chosen TrackerData folder will remain safe unless you delete it yourself.</p>
+        </div>
+      </div>
+      </div>
         </div>
       </div>
     </section>
