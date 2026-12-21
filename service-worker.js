@@ -1,10 +1,10 @@
-const CACHE_NAME = "tracker-v18";
+const CACHE_NAME = "tracker-v20";
 const APP_SHELL = [
   "./",
   "./index.html",
-  "./styles.css",
-  "./routine.js",
-  "./app.js",
+  "./styles.css?v=20261221-20",
+  "./routine.js?v=20261221-20",
+  "./app.js?v=20261221-20",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
@@ -14,32 +14,47 @@ const APP_SHELL = [
 ];
 
 self.addEventListener("install", (event) => {
+  // Fetch the shell fresh (bypass HTTP cache) so a new version never
+  // precaches stale files. Do not skipWaiting here: the installed app
+  // shows "New version available" and the user taps Update app.
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL))
+    caches.open(CACHE_NAME).then((cache) =>
+      cache.addAll(APP_SHELL.map((url) => new Request(url, { cache: "reload" })))
+    )
   );
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key)))
-    )
+    caches.keys()
+      .then((keys) =>
+        Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key)))
+      )
+      .then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
+  const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin) return;
 
+  // Network-first with cache bypass: online always gets the latest files,
+  // offline falls back to the cached shell. Personal data is never here;
+  // it lives in the TrackerData folder / browser storage, untouched by
+  // cache updates.
   event.respondWith(
     fetch(event.request, { cache: "reload" })
       .then((response) => {
-        const copy = response.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+        if (response && response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+        }
         return response;
       })
       .catch(() =>
-        caches.match(event.request).then((cached) => cached || caches.match("./index.html"))
+        caches.match(event.request, { ignoreSearch: true })
+          .then((cached) => cached || caches.match("./index.html"))
       )
   );
 });

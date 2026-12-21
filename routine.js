@@ -15,10 +15,29 @@
     { id: "shopping", icon: "🛒", label: "Shopping" }
   ];
 
-  const APP_VERSION = "20261221-18";
+  const APP_VERSION = "20261221-20";
   // One shared list: the website landing page and the in-app What's new
   // both read VERSION_HISTORY, so they can never disagree.
   const VERSION_HISTORY = [
+    {
+      version: "20261221-20",
+      title: "Automatic update check",
+      changes: [
+        "Installed Tracker checks for a new version on open, when you return to it, and when back online — no periodic background checking",
+        "Settings → App & Version has a Check for update button with clear status",
+        "A centered New version available popup appears in the installed app with Update now / Later; Update app also enables in App & Version, with no browser refresh needed after this version"
+      ]
+    },
+    {
+      version: "20261221-19",
+      title: "Text size slider",
+      changes: [
+        "Drag from small A to large A to set whole-app text size, 85% to 125%",
+        "Text changes live while dragging and the percentage is shown",
+        "Task description always stays a little smaller than the task title",
+        "Profile picture size stays fixed"
+      ]
+    },
     {
       version: "20261221-18",
       title: "Clean Add/Edit form layout",
@@ -140,7 +159,18 @@
     teal: "#16877a"
   };
   const DEFAULT_APP_COLOR = LEGACY_APP_COLORS.green;
-  const TEXT_SIZES = ["small", "medium", "large"];
+  const TEXT_SIZE_MIN = 85;
+  const TEXT_SIZE_MAX = 125;
+  const TEXT_SIZE_STEP = 5;
+  const LEGACY_TEXT_SIZES = { small: 95, medium: 100, large: 115 };
+
+  function normalizeTextSize(value) {
+    if (typeof value === "string" && LEGACY_TEXT_SIZES[value]) return LEGACY_TEXT_SIZES[value];
+    const number = Number(value);
+    if (!Number.isFinite(number)) return 100;
+    const stepped = Math.round(number / TEXT_SIZE_STEP) * TEXT_SIZE_STEP;
+    return Math.min(TEXT_SIZE_MAX, Math.max(TEXT_SIZE_MIN, stepped));
+  }
 
   const FONTS = [
     { id: "normal", label: "Normal", family: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif", style: "normal" },
@@ -509,7 +539,7 @@
       recentColors: recentColors.length ? recentColors : [appColor],
       headingFont: fontIds.includes(settings.headingFont) ? settings.headingFont : "elegant-italic",
       bodyFont: fontIds.includes(settings.bodyFont) ? settings.bodyFont : "normal",
-      textSize: TEXT_SIZES.includes(settings.textSize) ? settings.textSize : "medium",
+      textSize: normalizeTextSize(settings.textSize),
       profileEmoji,
       recentEmojis: recentEmojis.length ? recentEmojis : [profileEmoji],
       profilePhoto: typeof settings.profilePhoto === "string" && settings.profilePhoto.startsWith("data:image/")
@@ -831,7 +861,10 @@
     SYMBOLS,
     PROFILE_EMOJIS,
     FONTS,
-    TEXT_SIZES,
+    TEXT_SIZE_MIN,
+    TEXT_SIZE_MAX,
+    TEXT_SIZE_STEP,
+    normalizeTextSize,
     DEFAULT_ITEMS,
     normalizeSymbols,
     normalizeHexColor,

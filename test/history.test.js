@@ -30,6 +30,7 @@ const {
   parseLegacyTimeRange,
   validateTaskTimes,
   formatTaskTimeBracket,
+  normalizeTextSize,
   normalizeCalendarList,
   normalizeCalendarEvent,
   normalizeCalendarEvents,
@@ -129,7 +130,8 @@ test("final design has one top tab bar, app-only settings, colour, fonts, and wh
   assert.match(template, /Task \/ body font/);
   assert.match(template, /id="updateAppBtn"[^>]*disabled/);
   assert.match(template, /Uninstall Tracker/);
-  assert.doesNotMatch(template, /Check for update|>Dark mode</);
+  assert.match(template, /id="checkUpdateBtn"[^>]*>⟳ Check for update/);
+  assert.doesNotMatch(template, />Dark mode</);
 
   assert.match(appScript, /let activePage = "today"/);
   assert.match(appScript, /isStandaloneApp/);
@@ -164,7 +166,7 @@ test("recent colours migrate presets, dedupe, move to front, and cap at four", (
   const settings = normalizeSettings({ appColor: "purple" });
   assert.equal(settings.appColor, "#7c4dbd");
   assert.deepEqual(settings.recentColors, ["#7c4dbd"]);
-  assert.equal(settings.textSize, "medium");
+  assert.equal(settings.textSize, 100);
   const yellow = readableColorTokens("#ffff00");
   assert.notEqual(yellow.accent, "#ffff00");
   assert.equal(yellow.onAccent, "#ffffff");
@@ -255,7 +257,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   const styles = fs.readFileSync(path.join(root, "styles.css"), "utf8");
   const worker = fs.readFileSync(path.join(root, "service-worker.js"), "utf8");
 
-  assert.equal(APP_VERSION, "20261221-18");
+  assert.equal(APP_VERSION, "20261221-20");
   assert.ok(WHATS_NEW.length >= 3);
   assert.match(template, /id="searchBtn"[^>]*>🔎/);
   assert.ok(template.indexOf('id="searchBtn"') < template.indexOf('id="profileBtn"'));
@@ -273,7 +275,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   assert.match(template, /Save-day reminder/);
   assert.match(template, /What's new/);
   assert.match(template, /Task deleted/);
-  assert.match(template, /20261221-18/);
+  assert.match(template, /20261221-20/);
 
   assert.match(appScript, /searchAll\(state, query, todayKey\)/);
   assert.match(appScript, /addRecentColor/);
@@ -289,18 +291,18 @@ test("expanded design UI markers are present and superseded controls are gone", 
   assert.match(appScript, /shouldShowReminder/);
   assert.match(appScript, /Notification\.requestPermission/);
   assert.match(appScript, /whatsNewSeenVersion/);
-  assert.match(appScript, /service-worker\.js\?v=20261221-18/);
+  assert.match(appScript, /service-worker\.js\?v=20261221-20/);
   assert.doesNotMatch(appScript, /APP_COLORS|color\.light|color\.dark/);
 
   assert.match(styles, /\.profile-btn \{[^}]*width: 52px;[^}]*min-width: 52px;[^}]*max-width: 52px;[^}]*height: 52px;[^}]*flex: 0 0 52px;/s);
   assert.match(styles, /\.settings-avatar \{[^}]*width: 62px;[^}]*min-width: 62px;[^}]*max-width: 62px;[^}]*height: 62px;[^}]*flex: 0 0 62px;/s);
-  assert.match(styles, /html\[data-text-size="large"\] body/);
+  assert.match(styles, /html \{ font-size: calc\(16px \* var\(--text-scale, 1\)\); \}/);
   assert.match(styles, /\.round-checkbox \{[^}]*border-radius: 50%;/s);
   assert.match(styles, /\.keep-next-day \{[^}]*background: transparent;[^}]*border: 0;[^}]*box-shadow: none;/s);
   assert.match(styles, /\.search-line \{[^}]*border-bottom: 2px solid var\(--accent\);[^}]*background: transparent;/s);
   assert.match(styles, /html\[data-theme="dark"\] \{[^}]*--accent: #f5f3ef;[^}]*--accent-soft: #343943;/s);
   assert.doesNotMatch(styles, /#62b98d|accent-color/);
-  assert.match(worker, /tracker-v18/);
+  assert.match(worker, /tracker-v20/);
 });
 
 
@@ -498,7 +500,7 @@ test("landing page, settings sections, calendar auto-refresh, shared version his
   assert.deepEqual(WHATS_NEW, VERSION_HISTORY[0].changes);
   assert.deepEqual(
     VERSION_HISTORY.slice(0, 4).map((entry) => entry.version),
-    ["20261221-18", "20261221-17", "20261221-16", "20261221-15"]
+    ["20261221-20", "20261221-19", "20261221-18", "20261221-17"]
   );
   assert.ok(VERSION_HISTORY.length >= 6);
   assert.match(appScript, /VERSION_HISTORY\[0\]\.changes/);
@@ -519,7 +521,7 @@ test("landing page, settings sections, calendar auto-refresh, shared version his
   assert.match(template, /Chrome Apps/);
   assert.match(template, /id="openAppGuidance"/);
   assert.match(template, /id="landingVersionHistory"/);
-  assert.match(template, /Latest version <strong>20261221-18<\/strong>/);
+  assert.match(template, /Latest version <strong>20261221-20<\/strong>/);
   assert.match(styles, /html\[data-surface="landing"\] #trackerApp/);
   assert.match(styles, /html\[data-surface="app"\] #landingPage/);
   // Landing never renders/persists the personal app
@@ -587,8 +589,8 @@ test("compact settings sidebar, bracket task time, smaller description", () => {
   const styles = fs.readFileSync(path.join(root, "styles.css"), "utf8");
   // Sidebar rows must not stretch over the fixed popup height
   assert.match(styles, /\.settings-nav \{[\s\S]*?align-content: start; grid-auto-rows: min-content;/);
-  assert.match(styles, /\.settings-nav-btn \{[\s\S]*?padding: 9px 11px;/);
-  assert.match(styles, /@media \(max-width: 720px\)[\s\S]*?\.settings-nav \{ display: flex; gap: 4px; padding: 8px;/);
+  assert.match(styles, /\.settings-nav-btn \{[\s\S]*?padding: \.5625rem \.6875rem;/);
+  assert.match(styles, /@media \(max-width: 720px\)[\s\S]*?\.settings-nav \{ display: flex; gap: \.25rem; padding: \.5rem;/);
   // Fixed popup + internal scroll preserved
   assert.match(styles, /#settingsOverlay \.settings-popup \{[\s\S]*?height: min\(760px, calc\(100dvh - 32px\)\);/);
   assert.match(styles, /\.settings-panels \{[\s\S]*?overflow-y: auto;/);
@@ -600,9 +602,9 @@ test("compact settings sidebar, bracket task time, smaller description", () => {
   assert.doesNotMatch(appScript, /item-time"/);
   assert.match(styles, /\.item-time-bracket \{ color: var\(--muted\);/);
   // Description smaller below; modest compact spacing
-  assert.match(styles, /\.item-description \{[\s\S]*?font-size: \.84rem;[\s\S]*?line-height: 1\.35;[\s\S]*?margin-top: 2px;/);
-  assert.match(styles, /\.checklist li\.task-bubble \{[\s\S]*?padding: 11px 12px 11px 17px;/);
-  assert.match(styles, /\.app \{[\s\S]*?padding: 20px 16px 32px;/);
+  assert.match(styles, /\.item-description \{[\s\S]*?font-size: \.84em;[\s\S]*?line-height: 1\.35;[\s\S]*?margin-top: \.125rem;/);
+  assert.match(styles, /\.checklist li\.task-bubble \{[\s\S]*?padding: \.6875rem \.75rem \.6875rem 1\.0625rem;/);
+  assert.match(styles, /\.app \{[\s\S]*?padding: 1\.25rem 1rem 2rem;/);
 });
 
 test("Add/Edit form: title+time label row1, start+end row2, description below", () => {
@@ -629,4 +631,138 @@ test("Add/Edit form: title+time label row1, start+end row2, description below", 
   assert.match(styles, /@media \(max-width: 520px\) \{[\s\S]*?\.task-form \{ grid-template-columns: 1fr; \}/);
   assert.match(styles, /@media \(max-width: 360px\) \{[\s\S]*?\.time-fields \{ grid-template-columns: 1fr; \}/);
   assert.doesNotMatch(styles, /grid-template-columns: 1fr 170px auto/);
+});
+
+test("text size slider: whole-app percent, legacy migration, fixed avatar", () => {
+  assert.equal(normalizeTextSize("small"), 95);
+  assert.equal(normalizeTextSize("medium"), 100);
+  assert.equal(normalizeTextSize("large"), 115);
+  assert.equal(normalizeTextSize(85), 85);
+  assert.equal(normalizeTextSize(125), 125);
+  assert.equal(normalizeTextSize(102), 100);
+  assert.equal(normalizeTextSize(200), 125);
+  assert.equal(normalizeTextSize(10), 85);
+  assert.equal(normalizeTextSize("bad"), 100);
+  assert.equal(normalizeSettings({ textSize: "large" }).textSize, 115);
+  assert.equal(normalizeSettings({ textSize: 110 }).textSize, 110);
+
+  const template = fs.readFileSync(path.join(root, "page-template.js"), "utf8");
+  const appScript = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  const styles = fs.readFileSync(path.join(root, "styles.css"), "utf8");
+  assert.match(template, /id="textSizeSlider" type="range" min="85" max="125" step="5"/);
+  assert.match(template, /text-size-a-small" aria-hidden="true">A</);
+  assert.match(template, /text-size-a-large" aria-hidden="true">A</);
+  assert.match(template, /id="textSizeValue"/);
+  assert.match(template, /id="textSizeResetBtn"[^>]*>Reset to 100%<\/button>/);
+  assert.doesNotMatch(template, /textSizeOptions/);
+  assert.match(appScript, /--text-scale/);
+  assert.match(appScript, /textSizeSlider\?\.addEventListener\("input"/);
+  assert.match(appScript, /textSizeSlider\?\.addEventListener\("change", \(\) => persist\(\)\)/);
+  assert.doesNotMatch(appScript, /\["small", "Small"\]/);
+  // Whole-app scaling via root rem; description proportional to title
+  assert.match(styles, /html \{ font-size: calc\(16px \* var\(--text-scale, 1\)\); \}/);
+  assert.match(styles, /\.item-title \{ font-size: 1rem;/);
+  assert.match(styles, /\.item-description \{[\s\S]*?font-size: \.84em;/);
+  // Avatar/profile dimensions stay fixed px at any text size
+  assert.match(styles, /\.profile-btn \{[^}]*width: 52px;[^}]*height: 52px;/s);
+  assert.match(styles, /\.settings-avatar \{[^}]*width: 62px;[^}]*height: 62px;/s);
+  assert.doesNotMatch(styles, /data-text-size="(small|medium|large)"/);
+});
+
+test("boxes and divider spacing scale with text size at min/default/max", () => {
+  const styles = fs.readFileSync(path.join(root, "styles.css"), "utf8");
+  // No fixed-px padding/margin/gap remains: spacing is rem, so it grows at
+  // 125%, stays compact at 85%, and is unchanged at the 100% default.
+  assert.doesNotMatch(styles, /(padding|margin|gap)(-\w+)?:[^;}]*\dpx/);
+  assert.match(styles, /\.checklist li\.task-bubble \{[\s\S]*?padding: \.6875rem \.75rem \.6875rem 1\.0625rem;/);
+  assert.match(styles, /\.checklist li\.drop-placeholder \{[\s\S]*?min-height: 3rem;/);
+  // Effective task-bubble vertical padding: 85% -> 9.35px, 100% -> 11px, 125% -> 13.75px
+  for (const [percent, px] of [[85, 9.35], [100, 11], [125, 13.75]]) {
+    assert.equal(Math.round(0.6875 * 16 * percent / 100 * 100) / 100, px);
+  }
+  // Fixed popup size + internal scroll preserved, so larger text scrolls
+  // inside instead of clipping or resizing the popup.
+  assert.match(styles, /width: min\(860px, 100%\);/);
+  assert.match(styles, /height: min\(760px, calc\(100dvh - 32px\)\);/);
+  assert.match(styles, /overflow-y: auto;/);
+});
+
+
+test("installed app auto update check: open/return/online, no periodic timer, manual button, status", () => {
+  const template = fs.readFileSync(path.join(root, "page-template.js"), "utf8");
+  const appScript = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  const styles = fs.readFileSync(path.join(root, "styles.css"), "utf8");
+  const worker = fs.readFileSync(path.join(root, "service-worker.js"), "utf8");
+
+  // Manual check always available in App & Version; Update only when ready
+  assert.match(template, /id="checkUpdateBtn" class="secondary" type="button">⟳ Check for update/);
+  assert.doesNotMatch(template, /id="checkUpdateBtn"[^>]*disabled/);
+  assert.match(template, /id="updateAppBtn"[^>]*disabled>Update app/);
+  assert.match(template, /id="updateStatus"[^>]*role="status">Checking for updates…/);
+  assert.match(template, /id="updateLastChecked"/);
+  assert.match(template, /checks automatically when the app opens/);
+  // Centered modal popup on the installed-app main screen, not a header
+  // banner and not only inside Profile/App & Version. Simple wording only.
+  assert.doesNotMatch(template, /id="updateBanner"|update-banner/);
+  assert.match(template, /id="updatePopupOverlay" class="settings-overlay update-popup-overlay" hidden/);
+  assert.match(template, /class="settings-panel update-popup-panel" role="dialog" aria-modal="true" aria-labelledby="updatePopupTitle"/);
+  assert.match(template, /id="updatePopupTitle">✨ New version available<\/h2>/);
+  assert.match(template, /id="updatePopupText">Update Tracker now\?<\/p>/);
+  assert.match(template, /id="updateNowBtn"[^>]*>Update now/);
+  assert.match(template, /id="updateLaterBtn"[^>]*>Later/);
+  assert.doesNotMatch(template, /pipeline/i);
+  assert.match(styles, /\.update-popup-overlay \{ z-index: 150; \}/);
+  assert.match(styles, /\.update-popup-panel \{[\s\S]*width: min\(440px, 100%\);[\s\S]*text-align: center;/);
+  assert.match(styles, /html\[data-surface="landing"\] #updatePopupOverlay/);
+  // Popup defers while editing/dragging/typing/another dialog is open,
+  // then retries on render/dialog close/focusout; Later is session-only
+  // and App & Version status + enabled Update remain.
+  assert.match(appScript, /function isUpdatePopupSafeToShow\(\)/);
+  assert.match(appScript, /isStandaloneApp && !isLandingPage && updateAvailable && !updatePopupDismissed/);
+  assert.match(appScript, /!editingId && !document\.querySelector\("\.task-bubble\.dragging"\) && !typing && !anotherDialogOpen/);
+  assert.match(appScript, /updatePopupPending = true;[\s\S]*updatePopupOverlay\.hidden = true;/);
+  assert.match(appScript, /function dismissUpdatePopupForSession\(\) \{[\s\S]*updatePopupDismissed = true;[\s\S]*✨ New version available\. Tap Update app/);
+  assert.match(appScript, /updateLaterBtn\.addEventListener\("click", dismissUpdatePopupForSession\)/);
+  assert.match(appScript, /updateNowBtn\.addEventListener\("click", applyAppUpdate\)/);
+  assert.match(appScript, /document\.addEventListener\("focusout", \(\) => setTimeout\(maybeShowUpdatePopup, 0\)\)/);
+  assert.ok((appScript.match(/maybeShowUpdatePopup\(\);/g) || []).length >= 8);
+
+  // Automatic checks: open, visibility return, focus, online; no periodic timer
+  assert.match(appScript, /checkForAppUpdate\("open"\)/);
+  assert.match(appScript, /visibilitychange[\s\S]*checkForAppUpdate\("visible"\)/);
+  assert.match(appScript, /addEventListener\("focus", \(\) => checkForAppUpdate\("focus"\)\)/);
+  assert.match(appScript, /addEventListener\("online", \(\) => checkForAppUpdate\("online"\)\)/);
+  assert.doesNotMatch(appScript, /UPDATE_CHECK_INTERVAL_MS|updateCheckTimer|checkForAppUpdate\("hourly"\)/);
+  assert.match(template, /does not keep checking periodically/);
+  assert.match(appScript, /if \(updateCheckPromise\) return updateCheckPromise/);
+  assert.match(appScript, /UPDATE_CHECK_MIN_GAP_MS/);
+  assert.match(appScript, /checkUpdateBtn\.addEventListener\("click", \(\) => checkForAppUpdate\("manual"\)\)/);
+
+  // Fresh SW script, waiting/installing detection, clear statuses
+  assert.match(appScript, /service-worker\.js\?v=20261221-20",\s*\{ updateViaCache: "none" \}/);
+  assert.match(appScript, /registration\.update\(\)/);
+  assert.match(appScript, /addEventListener\("updatefound"/);
+  assert.match(appScript, /watchInstallingWorker\(registration\.installing\)/);
+  assert.match(appScript, /Checking for updates…/);
+  assert.match(appScript, /✓ App is updated \(version \$\{window\.Routine\.APP_VERSION\}\)/);
+  assert.match(appScript, /✨ New version available\. Tap Update app/);
+  assert.match(appScript, /Last checked \$\{time\}/);
+  assert.match(appScript, /You are offline\. Tracker will check again/);
+
+  // Safe apply: no interrupt while editing/dragging, persist first,
+  // SKIP_WAITING, single reload, first-install claim does not reload
+  assert.match(appScript, /editingId \|\| document\.querySelector\("\.task-bubble\.dragging"\)/);
+  assert.match(appScript, /await persist\(\);[\s\S]*SKIP_WAITING/);
+  assert.match(appScript, /hadServiceWorkerController/);
+  assert.match(appScript, /if \(!hadServiceWorkerController && !applyingUpdate\) return/);
+  assert.match(appScript, /if \(refreshingForUpdate\) return;\s*refreshingForUpdate = true;\s*window\.location\.reload\(\)/);
+
+  // Worker: versioned shell fetched fresh, network-first, claim in activate
+  assert.match(worker, /tracker-v20/);
+  assert.match(worker, /app\.js\?v=20261221-20/);
+  assert.match(worker, /new Request\(url, \{ cache: "reload" \}\)/);
+  assert.match(worker, /fetch\(event\.request, \{ cache: "reload" \}\)/);
+  assert.match(worker, /\.then\(\(\) => self\.clients\.claim\(\)\)/);
+  assert.match(worker, /ignoreSearch: true/);
+  assert.equal((worker.match(/self\.skipWaiting\(\)/g) || []).length, 1);
 });

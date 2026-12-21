@@ -1,4 +1,4 @@
-function renderPage({ assetBase = "./", assetVersion = "20261221-18", footer = "" } = {}) {
+function renderPage({ assetBase = "./", assetVersion = "20261221-20", footer = "" } = {}) {
   const asset = (file) => `${assetBase}${file}?v=${assetVersion}`;
   return `<!DOCTYPE html>
 <html lang="en" data-theme="light">
@@ -76,7 +76,7 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-18", footer = "
 
     <section class="landing-card" aria-labelledby="landingVersionsTitle">
       <h2 id="landingVersionsTitle">Version history</h2>
-      <p class="muted">Latest version <strong>20261221-18</strong>. Tap a version to open or close what changed.</p>
+      <p class="muted">Latest version <strong>20261221-20</strong>. Tap a version to open or close what changed.</p>
       <div id="landingVersionHistory" class="version-history"></div>
     </section>
   </main>
@@ -284,7 +284,16 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-18", footer = "
 
       <div class="settings-section">
         <h3>Text size</h3>
-        <div id="textSizeOptions" class="font-options" aria-label="Choose text size"></div>
+        <div class="text-size-control">
+          <span class="text-size-a text-size-a-small" aria-hidden="true">A</span>
+          <input id="textSizeSlider" type="range" min="85" max="125" step="5" value="100" aria-label="Whole app text size" aria-valuetext="100%" />
+          <span class="text-size-a text-size-a-large" aria-hidden="true">A</span>
+        </div>
+        <div class="text-size-row">
+          <span id="textSizeValue" aria-live="polite">100%</span>
+          <button id="textSizeResetBtn" class="plain-btn" type="button">Reset to 100%</button>
+        </div>
+        <p class="muted settings-note">Drag to change whole-app text. Description stays a little smaller than the task title.</p>
       </div>
 
       </div>
@@ -350,9 +359,14 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-18", footer = "
       <div class="settings-panel-section" data-settings-panel="app" hidden>
       <div class="settings-section">
         <h3>App &amp; Version</h3>
-        <button id="updateAppBtn" class="update-btn" type="button" disabled>Update app</button>
-        <p id="updateStatus" class="update-status" role="status">No update available.</p>
-        <p class="muted settings-note">Tracker version <span id="appVersion">20261221-18</span></p>
+        <div class="button-row update-actions">
+          <button id="checkUpdateBtn" class="secondary" type="button">⟳ Check for update</button>
+          <button id="updateAppBtn" class="update-btn" type="button" disabled>Update app</button>
+        </div>
+        <p id="updateStatus" class="update-status" role="status">Checking for updates…</p>
+        <p id="updateLastChecked" class="muted settings-note"></p>
+        <p class="muted settings-note">Tracker also checks automatically when the app opens, when you return to it, and when you are back online. It does not keep checking periodically.</p>
+        <p class="muted settings-note">Tracker version <span id="appVersion">20261221-20</span></p>
         <h4 class="settings-subheading">Version history</h4>
         <div id="settingsVersionHistory" class="version-history version-history-compact"></div>
       </div>
@@ -369,6 +383,17 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-18", footer = "
       </div>
       </div>
         </div>
+      </div>
+    </section>
+  </div>
+
+  <div id="updatePopupOverlay" class="settings-overlay update-popup-overlay" hidden>
+    <section class="settings-panel update-popup-panel" role="dialog" aria-modal="true" aria-labelledby="updatePopupTitle" aria-describedby="updatePopupText">
+      <h2 id="updatePopupTitle">✨ New version available</h2>
+      <p id="updatePopupText">Update Tracker now?</p>
+      <div class="button-row update-popup-actions">
+        <button id="updateNowBtn" type="button">Update now</button>
+        <button id="updateLaterBtn" class="secondary" type="button">Later</button>
       </div>
     </section>
   </div>

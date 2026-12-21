@@ -64,7 +64,9 @@ const profileNameInput = document.querySelector("#profileNameInput");
 const profileNameDisplay = document.querySelector("#profileNameDisplay");
 const profileNameError = document.querySelector("#profileNameError");
 const saveProfileBtn = document.querySelector("#saveProfileBtn");
-const textSizeOptions = document.querySelector("#textSizeOptions");
+const textSizeSlider = document.querySelector("#textSizeSlider");
+const textSizeValue = document.querySelector("#textSizeValue");
+const textSizeResetBtn = document.querySelector("#textSizeResetBtn");
 const reminderEnabledInput = document.querySelector("#reminderEnabledInput");
 const reminderTimeInput = document.querySelector("#reminderTimeInput");
 const reminderBell = document.querySelector("#reminderBell");
@@ -86,8 +88,13 @@ const whatsNewList = document.querySelector("#whatsNewList");
 const whatsNewGotItBtn = document.querySelector("#whatsNewGotItBtn");
 const headingFontOptions = document.querySelector("#headingFontOptions");
 const bodyFontOptions = document.querySelector("#bodyFontOptions");
+const checkUpdateBtn = document.querySelector("#checkUpdateBtn");
 const updateAppBtn = document.querySelector("#updateAppBtn");
 const updateStatus = document.querySelector("#updateStatus");
+const updateLastChecked = document.querySelector("#updateLastChecked");
+const updatePopupOverlay = document.querySelector("#updatePopupOverlay");
+const updateNowBtn = document.querySelector("#updateNowBtn");
+const updateLaterBtn = document.querySelector("#updateLaterBtn");
 const uninstallBtn = document.querySelector("#uninstallBtn");
 const uninstallHelp = document.querySelector("#uninstallHelp");
 const pageTabs = [...document.querySelectorAll(".page-tab")];
@@ -170,6 +177,7 @@ function closeClockPicker() {
   clockPickerOverlay.hidden = true;
   clockPickerState = null;
   returnFocus?.focus();
+  maybeShowUpdatePopup();
 }
 function setClockInputValue(value) {
   const { input, label } = clockPickerState;
@@ -447,7 +455,8 @@ function applySettings() {
     || window.Routine.FONTS[0];
   const root = document.documentElement;
   root.dataset.theme = settings.theme;
-  root.dataset.textSize = settings.textSize;
+  root.dataset.textSize = String(settings.textSize);
+  root.style.setProperty("--text-scale", String(settings.textSize / 100));
   if (settings.theme === "dark") {
     root.style.setProperty("--accent", "#f5f3ef");
     root.style.setProperty("--accent-soft", "#343943");
@@ -1072,85 +1081,275 @@ if (useBrowserStorageBtn) {
   });
 }
 
+const UPDATE_CHECK_MIN_GAP_MS = 60 * 1000;
+let updateCheckPromise = null;
+let updateListenersAttached = false;
+let lastUpdateCheckAt = 0;
+let applyingUpdate = false;
+let refreshingForUpdate = false;
+let updatePopupDismissed = false;
+let updatePopupPending = false;
+const hadServiceWorkerController = "serviceWorker" in navigator && Boolean(navigator.serviceWorker.controller);
+
 function setUpdateStatus(message) {
   if (updateStatus) updateStatus.textContent = message;
+}
+
+function setLastChecked() {
+  lastUpdateCheckAt = Date.now();
+  if (updateLastChecked) {
+    const time = new Date(lastUpdateCheckAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    updateLastChecked.textContent = `Last checked ${time}`;
+  }
+}
+
+function setCheckButtonChecking(checking) {
+  if (!checkUpdateBtn) return;
+  checkUpdateBtn.disabled = checking || applyingUpdate;
+  checkUpdateBtn.textContent = checking ? "Checking…" : "⟳ Check for update";
+}
+
+function isUpdatePopupSafeToShow() {
+  const active = document.activeElement;
+  const typing = active && (active.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(active.tagName));
+  const anotherDialogOpen = [settingsOverlay, whatsNewOverlay, googleNotesOverlay, clockPickerOverlay]
+    .some((overlay) => overlay && !overlay.hidden);
+  return Boolean(
+    isStandaloneApp && !isLandingPage && updateAvailable && !updatePopupDismissed && !applyingUpdate &&
+    !editingId && !document.querySelector(".task-bubble.dragging") && !typing && !anotherDialogOpen &&
+    (!storageSetup || storageSetup.hidden)
+  );
+}
+
+function maybeShowUpdatePopup() {
+  if (!updatePopupOverlay) return;
+  if (!updateAvailable || updatePopupDismissed || applyingUpdate) {
+    updatePopupPending = false;
+    updatePopupOverlay.hidden = true;
+    return;
+  }
+  if (!isUpdatePopupSafeToShow()) {
+    // Defer instead of interrupting editing, dragging, typing, or
+    // another dialog; render/close/focusout hooks retry when safe.
+    updatePopupPending = true;
+    updatePopupOverlay.hidden = true;
+    return;
+  }
+  updatePopupPending = false;
+  if (updatePopupOverlay.hidden) {
+    updatePopupOverlay.hidden = false;
+    updateNowBtn?.focus();
+  }
+}
+
+function dismissUpdatePopupForSession() {
+  updatePopupDismissed = true;
+  updatePopupPending = false;
+  if (updatePopupOverlay) updatePopupOverlay.hidden = true;
+  setUpdateStatus("✨ New version available. Tap Update app when you are ready — your data stays safe.");
 }
 
 function markUpdateAvailable() {
   updateAvailable = true;
   if (updateAppBtn) {
-    updateAppBtn.disabled = false;
+    updateAppBtn.disabled = applyingUpdate;
     updateAppBtn.textContent = "New version available — Update app";
   }
-  setUpdateStatus("A new Tracker version is ready.");
+  setCheckButtonChecking(false);
+  setUpdateStatus("✨ New version available. Tap Update app when you are ready — your data stays safe.");
+  maybeShowUpdatePopup();
 }
 
-function markNoUpdate() {
+function markAppUpdated() {
   updateAvailable = false;
   if (updateAppBtn) {
     updateAppBtn.disabled = true;
     updateAppBtn.textContent = "Update app";
   }
-  setUpdateStatus("No update available.");
+  updatePopupPending = false;
+  if (updatePopupOverlay) updatePopupOverlay.hidden = true;
+  setCheckButtonChecking(false);
+  setUpdateStatus(`✓ App is updated (version ${window.Routine.APP_VERSION}).`);
 }
 
-if ("serviceWorker" in navigator) {
-  let refreshingForUpdate = false;
+function watchInstallingWorker(worker) {
+  if (!worker) return Promise.resolve();
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(finish, 20000);
+    worker.addEventListener("statechange", () => {
+      if (worker.state === "installed" && navigator.serviceWorker.controller) markUpdateAvailable();
+      if (worker.state === "installed" || worker.state === "redundant" || worker.state === "activated") finish();
+    });
+    if (worker.state === "installed" || worker.state === "redundant" || worker.state === "activated") finish();
+  });
+}
+
+async function ensureServiceWorkerRegistration() {
+  if (!("serviceWorker" in navigator)) return null;
+  if (!serviceWorkerRegistration) {
+    serviceWorkerRegistration = await navigator.serviceWorker.register(
+      "./service-worker.js?v=20261221-20",
+      { updateViaCache: "none" }
+    );
+  }
+  if (!updateListenersAttached) {
+    updateListenersAttached = true;
+    serviceWorkerRegistration.addEventListener("updatefound", () => {
+      watchInstallingWorker(serviceWorkerRegistration.installing);
+    });
+  }
+  return serviceWorkerRegistration;
+}
+
+function checkForAppUpdate(reason = "manual") {
+  if (updateCheckPromise) return updateCheckPromise;
+  if (!("serviceWorker" in navigator)) {
+    setCheckButtonChecking(false);
+    if (checkUpdateBtn) checkUpdateBtn.disabled = true;
+    setUpdateStatus("Update check is not supported in this browser. Please reopen Tracker from its icon.");
+    return Promise.resolve(false);
+  }
+  const now = Date.now();
+  if (reason !== "manual" && reason !== "open" && lastUpdateCheckAt && now - lastUpdateCheckAt < UPDATE_CHECK_MIN_GAP_MS) {
+    return Promise.resolve(updateAvailable);
+  }
+  if (navigator.onLine === false) {
+    setCheckButtonChecking(false);
+    setUpdateStatus(updateAvailable
+      ? "✨ New version available. Tap Update app when you are ready — your data stays safe."
+      : "You are offline. Tracker will check again when you are back online.");
+    return Promise.resolve(updateAvailable);
+  }
+
+  setCheckButtonChecking(true);
+  if (!updateAvailable) setUpdateStatus("Checking for updates…");
+  updateCheckPromise = (async () => {
+    try {
+      const registration = await ensureServiceWorkerRegistration();
+      if (registration.waiting && navigator.serviceWorker.controller) {
+        setLastChecked();
+        markUpdateAvailable();
+        return true;
+      }
+      await registration.update();
+      if (registration.installing) await watchInstallingWorker(registration.installing);
+      setLastChecked();
+      if (registration.waiting && navigator.serviceWorker.controller) {
+        markUpdateAvailable();
+        return true;
+      }
+      markAppUpdated();
+      return false;
+    } catch {
+      setCheckButtonChecking(false);
+      setUpdateStatus(updateAvailable
+        ? "✨ New version available. Tap Update app when you are ready — your data stays safe."
+        : "Could not check for updates. Please try again when online.");
+      return updateAvailable;
+    } finally {
+      updateCheckPromise = null;
+      setCheckButtonChecking(false);
+    }
+  })();
+  return updateCheckPromise;
+}
+
+async function applyAppUpdate() {
+  if (!updateAvailable || applyingUpdate) return;
+  if (editingId || document.querySelector(".task-bubble.dragging")) {
+    setUpdateStatus("Finish editing or dragging first, then tap Update app. Your new version is ready and waiting.");
+    return;
+  }
+  applyingUpdate = true;
+  setCheckButtonChecking(false);
+  if (updateAppBtn) updateAppBtn.disabled = true;
+  if (updateNowBtn) updateNowBtn.disabled = true;
+  setUpdateStatus("Updating Tracker… your data stays safe.");
+  try {
+    await persist();
+    const registration = await ensureServiceWorkerRegistration();
+    const waitingWorker = registration?.waiting;
+    if (waitingWorker) {
+      waitingWorker.postMessage({ type: "SKIP_WAITING" });
+      // controllerchange reloads once; fallback if it never fires.
+      setTimeout(() => {
+        if (!refreshingForUpdate) {
+          refreshingForUpdate = true;
+          window.location.reload();
+        }
+      }, 4000);
+    } else {
+      refreshingForUpdate = true;
+      window.location.reload();
+    }
+  } catch {
+    applyingUpdate = false;
+    if (updateAppBtn) updateAppBtn.disabled = false;
+    if (updateNowBtn) updateNowBtn.disabled = false;
+    maybeShowUpdatePopup();
+    setCheckButtonChecking(false);
+    setUpdateStatus("Could not update. Please try again when online.");
+  }
+}
+
+function initAppUpdateChecks() {
+  if (!("serviceWorker" in navigator)) {
+    checkForAppUpdate("open");
+    return;
+  }
   navigator.serviceWorker.addEventListener("controllerchange", () => {
+    // First-ever install claiming the page is not an update; do not reload.
+    if (!hadServiceWorkerController && !applyingUpdate) return;
     if (refreshingForUpdate) return;
     refreshingForUpdate = true;
     window.location.reload();
   });
-
-  window.addEventListener("load", async () => {
-    try {
-      serviceWorkerRegistration = await navigator.serviceWorker.register(
-        "./service-worker.js?v=20261221-18"
-      );
-      if (serviceWorkerRegistration.waiting && navigator.serviceWorker.controller) {
-        markUpdateAvailable();
-      } else {
-        markNoUpdate();
-        await serviceWorkerRegistration.update().catch(() => {});
-        if (serviceWorkerRegistration.waiting && navigator.serviceWorker.controller) {
-          markUpdateAvailable();
-        }
-      }
-      serviceWorkerRegistration.addEventListener("updatefound", () => {
-        const worker = serviceWorkerRegistration.installing;
-        if (!worker) return;
-        worker.addEventListener("statechange", () => {
-          if (worker.state === "installed" && navigator.serviceWorker.controller) {
-            markUpdateAvailable();
-          }
-        });
-      });
-    } catch {
-      markNoUpdate();
-    }
+  // Check only on app open, on return to the app, and back online.
+  // No periodic timer: after a push/pipeline deploy, reopening or
+  // returning to Tracker (or tapping Check for update) finds it.
+  checkForAppUpdate("open");
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") checkForAppUpdate("visible");
   });
-} else {
-  markNoUpdate();
+  window.addEventListener("focus", () => checkForAppUpdate("focus"));
+  window.addEventListener("online", () => checkForAppUpdate("online"));
 }
 
-if (updateAppBtn) {
-  updateAppBtn.addEventListener("click", async () => {
-    if (!updateAvailable) return;
-    updateAppBtn.disabled = true;
-    setUpdateStatus("Updating Tracker…");
-    try {
-      if (!serviceWorkerRegistration) {
-        serviceWorkerRegistration = await navigator.serviceWorker.getRegistration();
-      }
-      const waitingWorker = serviceWorkerRegistration?.waiting;
-      if (waitingWorker) waitingWorker.postMessage({ type: "SKIP_WAITING" });
-      else window.location.reload();
-    } catch {
-      updateAppBtn.disabled = false;
-      setUpdateStatus("Could not update. Please try again when online.");
+initAppUpdateChecks();
+
+if (checkUpdateBtn) {
+  checkUpdateBtn.addEventListener("click", () => checkForAppUpdate("manual"));
+}
+if (updateAppBtn) updateAppBtn.addEventListener("click", applyAppUpdate);
+if (updateNowBtn) updateNowBtn.addEventListener("click", applyAppUpdate);
+if (updateLaterBtn) updateLaterBtn.addEventListener("click", dismissUpdatePopupForSession);
+if (updatePopupOverlay) {
+  updatePopupOverlay.addEventListener("click", (event) => {
+    if (event.target === updatePopupOverlay) dismissUpdatePopupForSession();
+  });
+  updatePopupOverlay.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      dismissUpdatePopupForSession();
+      return;
     }
+    if (event.key !== "Tab") return;
+    const focusable = [updateNowBtn, updateLaterBtn].filter((button) => button && !button.disabled);
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
   });
 }
+document.addEventListener("focusout", () => setTimeout(maybeShowUpdatePopup, 0));
 
 function renderEmojiButtons(container, emojis) {
   if (!container) return;
@@ -1220,24 +1419,12 @@ function renderSettingsOptions() {
     profileNameInput.value = state.settings.profileName;
   }
   validateProfileName(false);
-  if (textSizeOptions) {
-    textSizeOptions.innerHTML = "";
-    [["small", "Small"], ["medium", "Medium"], ["large", "Large"]].forEach(([id, label]) => {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "font-option text-size-option";
-      button.dataset.textSize = id;
-      button.textContent = label;
-      button.classList.toggle("is-selected", state.settings.textSize === id);
-      button.setAttribute("aria-pressed", String(state.settings.textSize === id));
-      button.addEventListener("click", () => {
-        state.settings.textSize = id;
-        applySettings();
-        persist();
-      });
-      textSizeOptions.appendChild(button);
-    });
+  if (textSizeSlider && document.activeElement !== textSizeSlider) {
+    textSizeSlider.value = String(state.settings.textSize);
   }
+  if (textSizeSlider) textSizeSlider.setAttribute("aria-valuetext", `${state.settings.textSize}%`);
+  if (textSizeValue) textSizeValue.textContent = `${state.settings.textSize}%`;
+  if (textSizeResetBtn) textSizeResetBtn.disabled = state.settings.textSize === 100;
   if (reminderEnabledInput) reminderEnabledInput.checked = state.settings.reminderEnabled;
   if (reminderBell) reminderBell.textContent = state.settings.reminderEnabled ? "🔔" : "🔕";
   if (reminderTimeInput) {
@@ -1310,11 +1497,15 @@ if (closeSettingsBtn) {
   closeSettingsBtn.addEventListener("click", () => {
     settingsOverlay.hidden = true;
     profileBtn.focus();
+    maybeShowUpdatePopup();
   });
 }
 if (settingsOverlay) {
   settingsOverlay.addEventListener("click", (event) => {
-    if (event.target === settingsOverlay) settingsOverlay.hidden = true;
+    if (event.target === settingsOverlay) {
+      settingsOverlay.hidden = true;
+      maybeShowUpdatePopup();
+    }
   });
 }
 document.addEventListener("keydown", (event) => {
@@ -1322,8 +1513,10 @@ document.addEventListener("keydown", (event) => {
   if (googleNotesOverlay && !googleNotesOverlay.hidden) {
     googleNotesOverlay.hidden = true;
     googleNotesBtn?.focus();
+    maybeShowUpdatePopup();
   } else if (settingsOverlay && !settingsOverlay.hidden) {
     settingsOverlay.hidden = true;
+    maybeShowUpdatePopup();
   }
 });
 if (themeSwitch) {
@@ -1392,6 +1585,20 @@ if (customColorInput) {
   });
 }
 if (profileNameInput) {
+  textSizeSlider?.addEventListener("input", () => {
+    state.settings.textSize = window.Routine.normalizeTextSize(textSizeSlider.value);
+    applySettings();
+    if (textSizeValue) textSizeValue.textContent = `${state.settings.textSize}%`;
+    textSizeSlider.setAttribute("aria-valuetext", `${state.settings.textSize}%`);
+    if (textSizeResetBtn) textSizeResetBtn.disabled = state.settings.textSize === 100;
+  });
+  textSizeSlider?.addEventListener("change", () => persist());
+  textSizeResetBtn?.addEventListener("click", () => {
+    state.settings.textSize = 100;
+    applySettings();
+    persist();
+    renderSettingsOptions();
+  });
   profileNameInput.addEventListener("input", () => autoSaveProfileName());
   profileNameInput.addEventListener("blur", () => autoSaveProfileName());
 }
@@ -1406,6 +1613,7 @@ if (saveProfileBtn) {
     setStorageStatus(`💾 Profile saved · ${formatSaveTime()}`);
     if (settingsOverlay) settingsOverlay.hidden = true;
     profileBtn?.focus();
+    maybeShowUpdatePopup();
   });
 }
 if (googleNotesBtn) {
@@ -1418,6 +1626,7 @@ if (googleNotesOkBtn) {
   googleNotesOkBtn.addEventListener("click", () => {
     if (googleNotesOverlay) googleNotesOverlay.hidden = true;
     googleNotesBtn?.focus();
+    maybeShowUpdatePopup();
   });
 }
 if (googleNotesOverlay) {
@@ -1425,6 +1634,7 @@ if (googleNotesOverlay) {
     if (event.target === googleNotesOverlay) {
       googleNotesOverlay.hidden = true;
       googleNotesBtn?.focus();
+      maybeShowUpdatePopup();
     }
   });
 }
@@ -1567,6 +1777,7 @@ if (whatsNewGotItBtn) {
     state.settings.whatsNewSeenVersion = window.Routine.APP_VERSION;
     if (whatsNewOverlay) whatsNewOverlay.hidden = true;
     persist();
+    maybeShowUpdatePopup();
   });
 }
 if (whatsNewOverlay) {
@@ -1575,6 +1786,7 @@ if (whatsNewOverlay) {
     state.settings.whatsNewSeenVersion = window.Routine.APP_VERSION;
     whatsNewOverlay.hidden = true;
     persist();
+    maybeShowUpdatePopup();
   });
 }
 
@@ -2231,6 +2443,7 @@ function render() {
   if (searchOpen) renderSearchResults();
   if (isHistory) {
     renderHistory();
+    maybeShowUpdatePopup();
     return;
   }
 
@@ -2253,6 +2466,7 @@ function render() {
           ? "No life items yet. Add shopping, outing, or another life item below."
           : "No tasks yet. Add your first item below.";
   }
+  maybeShowUpdatePopup();
 }
 
 function closeSearch() {
