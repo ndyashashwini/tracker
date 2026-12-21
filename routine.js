@@ -15,10 +15,20 @@
     { id: "shopping", icon: "🛒", label: "Shopping" }
   ];
 
-  const APP_VERSION = "20261221-23";
+  const APP_VERSION = "20261221-24";
   // One shared list: the website landing page and the in-app What's new
   // both read VERSION_HISTORY, so they can never disagree.
   const VERSION_HISTORY = [
+    {
+      version: "20261221-24",
+      title: "Notes add fix",
+      changes: [
+        "Adding a future update note now stays in Settings → Notes and the note appears immediately",
+        "Ticking or deleting a note updates immediately and saves with Tracker data",
+        "The note box clears and stays ready for the next future update idea",
+        "The New version available popup now shows only once for each new version"
+      ]
+    },
     {
       version: "20261221-23",
       title: "Summary, meaningful data names + Notes",

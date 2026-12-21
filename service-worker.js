@@ -1,10 +1,11 @@
-const CACHE_NAME = "tracker-v23";
+const CACHE_NAME = "tracker-v24";
+const APP_VERSION = "20261221-24";
 const APP_SHELL = [
   "./",
   "./index.html",
-  "./styles.css?v=20261221-23",
-  "./routine.js?v=20261221-23",
-  "./app.js?v=20261221-23",
+  "./styles.css?v=20261221-24",
+  "./routine.js?v=20261221-24",
+  "./app.js?v=20261221-24",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
@@ -60,7 +61,11 @@ self.addEventListener("fetch", (event) => {
 });
 
 self.addEventListener("message", (event) => {
-  if (event.data && event.data.type === "SKIP_WAITING") {
+  if (!event.data) return;
+  if (event.data.type === "SKIP_WAITING") {
     self.skipWaiting();
+  }
+  if (event.data.type === "GET_VERSION" && event.ports && event.ports[0]) {
+    event.ports[0].postMessage({ type: "VERSION", version: APP_VERSION, cacheName: CACHE_NAME });
   }
 });

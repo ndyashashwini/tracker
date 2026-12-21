@@ -1,4 +1,4 @@
-function renderPage({ assetBase = "./", assetVersion = "20261221-23", footer = "" } = {}) {
+function renderPage({ assetBase = "./", assetVersion = "20261221-24", footer = "" } = {}) {
   const asset = (file) => `${assetBase}${file}?v=${assetVersion}`;
   return `<!DOCTYPE html>
 <html lang="en" data-theme="light">
@@ -76,7 +76,7 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-23", footer = "
 
     <section class="landing-card" aria-labelledby="landingVersionsTitle">
       <h2 id="landingVersionsTitle">Version history</h2>
-      <p class="muted">Latest version <strong>20261221-23</strong>. Tap a version to open or close what changed.</p>
+      <p class="muted">Latest version <strong>20261221-24</strong>. Tap a version to open or close what changed.</p>
       <div id="landingVersionHistory" class="version-history"></div>
     </section>
   </main>
@@ -368,7 +368,7 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-23", footer = "
         <p id="updateStatus" class="update-status" role="status">Checking for updates…</p>
         <p id="updateLastChecked" class="muted settings-note"></p>
         <p class="muted settings-note">Tracker also checks automatically when the app opens, when you return to it, and when you are back online. It does not keep checking periodically.</p>
-        <p class="muted settings-note">Tracker version <span id="appVersion">20261221-23</span></p>
+        <p class="muted settings-note">Tracker version <span id="appVersion">20261221-24</span></p>
         <h4 class="settings-subheading">Version history</h4>
         <div id="settingsVersionHistory" class="version-history version-history-compact"></div>
       </div>

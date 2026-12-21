@@ -1246,14 +1246,40 @@ if (useBrowserStorageBtn) {
 }
 
 const UPDATE_CHECK_MIN_GAP_MS = 60 * 1000;
+const UPDATE_POPUP_SHOWN_SESSION_KEY = "trackerUpdatePopupShownFor";
 let updateCheckPromise = null;
+let updateMarkPromise = null;
+let serviceWorkerRegistrationPromise = null;
 let updateListenersAttached = false;
+let updateInitAttached = false;
 let lastUpdateCheckAt = 0;
 let applyingUpdate = false;
 let refreshingForUpdate = false;
-let updatePopupDismissed = false;
+let updatePopupKey = "";
+let updatePopupVisibleKey = "";
+let updatePopupDismissedKey = "";
 let updatePopupPending = false;
+const watchedInstallingWorkers = new WeakMap();
+const updateCandidatePromises = new WeakMap();
 const hadServiceWorkerController = "serviceWorker" in navigator && Boolean(navigator.serviceWorker.controller);
+
+function getUpdatePopupShownKey() {
+  try {
+    return window.sessionStorage.getItem(UPDATE_POPUP_SHOWN_SESSION_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+function rememberUpdatePopupShown(key) {
+  if (!key) return;
+  try {
+    window.sessionStorage.setItem(UPDATE_POPUP_SHOWN_SESSION_KEY, key);
+  } catch {
+    // The in-memory visible/dismissed keys still prevent duplicates in
+    // this page if session storage is unavailable.
+  }
+}
 
 function setUpdateStatus(message) {
   if (updateStatus) updateStatus.textContent = message;
@@ -1279,7 +1305,8 @@ function isUpdatePopupSafeToShow() {
   const anotherDialogOpen = [settingsOverlay, whatsNewOverlay, googleNotesOverlay, clockPickerOverlay]
     .some((overlay) => overlay && !overlay.hidden);
   return Boolean(
-    isStandaloneApp && !isLandingPage && updateAvailable && !updatePopupDismissed && !applyingUpdate &&
+    isStandaloneApp && !isLandingPage && updateAvailable &&
+    updatePopupDismissedKey !== updatePopupKey && !applyingUpdate &&
     !editingId && !document.querySelector(".task-bubble.dragging") && !typing && !anotherDialogOpen &&
     (!storageSetup || storageSetup.hidden) &&
     (!folderRequiredOverlay || folderRequiredOverlay.hidden)
@@ -1288,7 +1315,16 @@ function isUpdatePopupSafeToShow() {
 
 function maybeShowUpdatePopup() {
   if (!updatePopupOverlay) return;
-  if (!updateAvailable || updatePopupDismissed || applyingUpdate) {
+  if (!updateAvailable || updatePopupDismissedKey === updatePopupKey || applyingUpdate) {
+    updatePopupPending = false;
+    updatePopupVisibleKey = "";
+    updatePopupOverlay.hidden = true;
+    return;
+  }
+  // One popup per waiting version in this browser session. The visible
+  // instance is allowed to stay open; a reload/return/manual check for
+  // that same version only keeps the App & Version status.
+  if (getUpdatePopupShownKey() === updatePopupKey && updatePopupVisibleKey !== updatePopupKey) {
     updatePopupPending = false;
     updatePopupOverlay.hidden = true;
     return;
@@ -1297,32 +1333,91 @@ function maybeShowUpdatePopup() {
     // Defer instead of interrupting editing, dragging, typing, or
     // another dialog; render/close/focusout hooks retry when safe.
     updatePopupPending = true;
+    updatePopupVisibleKey = "";
     updatePopupOverlay.hidden = true;
     return;
   }
   updatePopupPending = false;
   if (updatePopupOverlay.hidden) {
+    updatePopupVisibleKey = updatePopupKey;
+    rememberUpdatePopupShown(updatePopupKey);
     updatePopupOverlay.hidden = false;
     updateNowBtn?.focus();
   }
 }
 
 function dismissUpdatePopupForSession() {
-  updatePopupDismissed = true;
+  updatePopupDismissedKey = updatePopupKey;
+  rememberUpdatePopupShown(updatePopupKey);
   updatePopupPending = false;
+  updatePopupVisibleKey = "";
   if (updatePopupOverlay) updatePopupOverlay.hidden = true;
   setUpdateStatus("✨ New version available. Tap Update app when you are ready — your data stays safe.");
 }
 
-function markUpdateAvailable() {
-  updateAvailable = true;
-  if (updateAppBtn) {
-    updateAppBtn.disabled = applyingUpdate;
-    updateAppBtn.textContent = "New version available — Update app";
+function getServiceWorkerVersion(worker) {
+  if (!worker || typeof MessageChannel === "undefined") return Promise.resolve("");
+  return new Promise((resolve) => {
+    const channel = new MessageChannel();
+    let settled = false;
+    const finish = (version = "") => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      channel.port1.close();
+      resolve(typeof version === "string" ? version : "");
+    };
+    const timer = setTimeout(() => finish(""), 700);
+    channel.port1.onmessage = (event) => finish(event.data?.version || "");
+    try {
+      worker.postMessage({ type: "GET_VERSION" }, [channel.port2]);
+    } catch {
+      finish("");
+    }
+  });
+}
+
+function resolveUpdateCandidate(worker) {
+  if (!worker) return Promise.resolve({ key: "waiting-worker" });
+  if (!updateCandidatePromises.has(worker)) {
+    updateCandidatePromises.set(worker, (async () => {
+      const version = await getServiceWorkerVersion(worker);
+      // A changed service-worker script URL can install the exact same
+      // app version again after an update/reload. That is not a new
+      // version and must not show the popup a second time.
+      if (version && version === window.Routine.APP_VERSION) return null;
+      return { key: version || worker.scriptURL || "waiting-worker" };
+    })());
   }
-  setCheckButtonChecking(false);
-  setUpdateStatus("✨ New version available. Tap Update app when you are ready — your data stays safe.");
-  maybeShowUpdatePopup();
+  return updateCandidatePromises.get(worker);
+}
+
+function markUpdateAvailable(worker) {
+  if (updateMarkPromise) return updateMarkPromise;
+  updateMarkPromise = (async () => {
+    const candidate = await resolveUpdateCandidate(worker);
+    if (!candidate) {
+      if (!applyingUpdate) markAppUpdated();
+      return false;
+    }
+    if (updatePopupKey !== candidate.key) {
+      updatePopupKey = candidate.key;
+      updatePopupPending = false;
+      updatePopupVisibleKey = "";
+    }
+    updateAvailable = true;
+    if (updateAppBtn) {
+      updateAppBtn.disabled = applyingUpdate;
+      updateAppBtn.textContent = "New version available — Update app";
+    }
+    setCheckButtonChecking(false);
+    setUpdateStatus("✨ New version available. Tap Update app when you are ready — your data stays safe.");
+    maybeShowUpdatePopup();
+    return true;
+  })().finally(() => {
+    updateMarkPromise = null;
+  });
+  return updateMarkPromise;
 }
 
 function markAppUpdated() {
@@ -1332,6 +1427,7 @@ function markAppUpdated() {
     updateAppBtn.textContent = "Update app";
   }
   updatePopupPending = false;
+  updatePopupVisibleKey = "";
   if (updatePopupOverlay) updatePopupOverlay.hidden = true;
   setCheckButtonChecking(false);
   setUpdateStatus(`✓ App is updated (version ${window.Routine.APP_VERSION}).`);
@@ -1339,7 +1435,8 @@ function markAppUpdated() {
 
 function watchInstallingWorker(worker) {
   if (!worker) return Promise.resolve();
-  return new Promise((resolve) => {
+  if (watchedInstallingWorkers.has(worker)) return watchedInstallingWorkers.get(worker);
+  const watching = new Promise((resolve) => {
     let settled = false;
     const finish = () => {
       if (settled) return;
@@ -1349,28 +1446,42 @@ function watchInstallingWorker(worker) {
     };
     const timer = setTimeout(finish, 20000);
     worker.addEventListener("statechange", () => {
-      if (worker.state === "installed" && navigator.serviceWorker.controller) markUpdateAvailable();
+      if (worker.state === "installed" && navigator.serviceWorker.controller) {
+        void markUpdateAvailable(worker);
+      }
       if (worker.state === "installed" || worker.state === "redundant" || worker.state === "activated") finish();
     });
     if (worker.state === "installed" || worker.state === "redundant" || worker.state === "activated") finish();
   });
+  watchedInstallingWorkers.set(worker, watching);
+  return watching;
 }
 
 async function ensureServiceWorkerRegistration() {
   if (!("serviceWorker" in navigator)) return null;
-  if (!serviceWorkerRegistration) {
-    serviceWorkerRegistration = await navigator.serviceWorker.register(
-      "./service-worker.js?v=20261221-23",
-      { updateViaCache: "none" }
-    );
-  }
-  if (!updateListenersAttached) {
-    updateListenersAttached = true;
-    serviceWorkerRegistration.addEventListener("updatefound", () => {
-      watchInstallingWorker(serviceWorkerRegistration.installing);
+  if (!serviceWorkerRegistrationPromise) {
+    serviceWorkerRegistrationPromise = (async () => {
+      // Keep this URL stable across versions. Adding ?v=<version> made
+      // the browser install the same version again after the update
+      // reload, which could show the popup twice. updateViaCache:"none"
+      // still fetches the worker script fresh for update checks.
+      serviceWorkerRegistration = await navigator.serviceWorker.register(
+        "./service-worker.js",
+        { updateViaCache: "none" }
+      );
+      if (!updateListenersAttached) {
+        updateListenersAttached = true;
+        serviceWorkerRegistration.addEventListener("updatefound", () => {
+          watchInstallingWorker(serviceWorkerRegistration.installing);
+        });
+      }
+      return serviceWorkerRegistration;
+    })().catch((error) => {
+      serviceWorkerRegistrationPromise = null;
+      throw error;
     });
   }
-  return serviceWorkerRegistration;
+  return serviceWorkerRegistrationPromise;
 }
 
 function checkForAppUpdate(reason = "manual") {
@@ -1400,15 +1511,13 @@ function checkForAppUpdate(reason = "manual") {
       const registration = await ensureServiceWorkerRegistration();
       if (registration.waiting && navigator.serviceWorker.controller) {
         setLastChecked();
-        markUpdateAvailable();
-        return true;
+        return await markUpdateAvailable(registration.waiting);
       }
       await registration.update();
       if (registration.installing) await watchInstallingWorker(registration.installing);
       setLastChecked();
       if (registration.waiting && navigator.serviceWorker.controller) {
-        markUpdateAvailable();
-        return true;
+        return await markUpdateAvailable(registration.waiting);
       }
       markAppUpdated();
       return false;
@@ -1433,9 +1542,13 @@ async function applyAppUpdate() {
     return;
   }
   applyingUpdate = true;
+  updatePopupPending = false;
+  updatePopupVisibleKey = "";
+  if (updatePopupOverlay) updatePopupOverlay.hidden = true;
   setCheckButtonChecking(false);
   if (updateAppBtn) updateAppBtn.disabled = true;
   if (updateNowBtn) updateNowBtn.disabled = true;
+  if (updateLaterBtn) updateLaterBtn.disabled = true;
   setUpdateStatus("Updating Tracker… your data stays safe.");
   try {
     await persist();
@@ -1458,13 +1571,16 @@ async function applyAppUpdate() {
     applyingUpdate = false;
     if (updateAppBtn) updateAppBtn.disabled = false;
     if (updateNowBtn) updateNowBtn.disabled = false;
-    maybeShowUpdatePopup();
+    if (updateLaterBtn) updateLaterBtn.disabled = false;
     setCheckButtonChecking(false);
     setUpdateStatus("Could not update. Please try again when online.");
+    maybeShowUpdatePopup();
   }
 }
 
 function initAppUpdateChecks() {
+  if (updateInitAttached) return;
+  updateInitAttached = true;
   if (!("serviceWorker" in navigator)) {
     checkForAppUpdate("open");
     return;
@@ -2824,7 +2940,10 @@ addForm.addEventListener("submit", (event) => {
   ["#newStartTime", "#newEndTime"].forEach((selector) => updateClockButton(document.querySelector(selector)));
   const keepInput = document.querySelector("#newKeepForNextDay");
   if (keepInput) keepInput.checked = true;
-  
+  persist();
+  render();
+});
+
 function renderNotes() {
   if (!notesList) return;
   state.notes = window.Routine.normalizeNotes(state.notes);
@@ -2849,8 +2968,8 @@ function renderNotes() {
     checkLabel.append(checkbox, round);
     checkbox.addEventListener("change", () => {
       note.done = checkbox.checked;
-      persist();
       renderNotes();
+      persist();
     });
 
     const text = document.createElement("span");
@@ -2864,8 +2983,8 @@ function renderNotes() {
     deleteBtn.setAttribute("aria-label", `Delete note: ${note.text}`);
     deleteBtn.addEventListener("click", () => {
       state.notes = state.notes.filter((itemNote) => itemNote.id !== note.id);
-      persist();
       renderNotes();
+      persist();
     });
 
     item.append(checkLabel, text, deleteBtn);
@@ -2888,16 +3007,11 @@ if (notesForm) {
       }
     ]);
     if (newNoteInput) newNoteInput.value = "";
-    persist();
     renderNotes();
+    persist();
     if (newNoteInput) newNoteInput.focus();
   });
 }
-
-getNewSymbols = buildSymbolPicker(document.querySelector("#newSymbols"));
-  persist();
-  render();
-});
 
 async function saveToday() {
   if (!(await ensureFolderForSave("saveDay"))) return { ok: false, mode: "folder-required" };

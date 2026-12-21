@@ -296,13 +296,29 @@ test("reminder only shows when enabled, due, unsaved, and not snoozed", () => {
   ), false);
 });
 
+
+test("Notes add handler is top-level and updates immediately without leaving Settings", () => {
+  const appScript = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  const addFormStart = appScript.indexOf('addForm.addEventListener("submit"');
+  const addFormEnd = appScript.indexOf("\n});\n\nfunction renderNotes()", addFormStart);
+  const notesSubmit = appScript.indexOf('notesForm.addEventListener("submit"');
+  assert.ok(addFormStart >= 0 && addFormEnd > addFormStart);
+  assert.ok(notesSubmit > addFormEnd, "Notes submit listener must not be nested in Add-task submit");
+  assert.match(appScript.slice(addFormStart, addFormEnd), /persist\(\);\s*render\(\);\s*$/);
+  assert.match(appScript, /notesForm\.addEventListener\("submit", \(event\) => \{\s*event\.preventDefault\(\);/);
+  assert.match(appScript, /state\.notes = window\.Routine\.normalizeNotes\(\[[\s\S]*?newNoteInput\.value = "";\s*renderNotes\(\);\s*persist\(\);\s*if \(newNoteInput\) newNoteInput\.focus\(\);/);
+  assert.match(appScript, /note\.done = checkbox\.checked;\s*renderNotes\(\);\s*persist\(\);/);
+  assert.match(appScript, /state\.notes = state\.notes\.filter\(\(itemNote\) => itemNote\.id !== note\.id\);\s*renderNotes\(\);\s*persist\(\);/);
+  assert.equal((appScript.match(/getNewSymbols = buildSymbolPicker/g) || []).length, 1);
+});
+
 test("expanded design UI markers are present and superseded controls are gone", () => {
   const template = fs.readFileSync(path.join(root, "page-template.js"), "utf8");
   const appScript = fs.readFileSync(path.join(root, "app.js"), "utf8");
   const styles = fs.readFileSync(path.join(root, "styles.css"), "utf8");
   const worker = fs.readFileSync(path.join(root, "service-worker.js"), "utf8");
 
-  assert.equal(APP_VERSION, "20261221-23");
+  assert.equal(APP_VERSION, "20261221-24");
   assert.ok(WHATS_NEW.length >= 3);
   assert.match(template, /id="searchBtn"[^>]*>🔎/);
   assert.ok(template.indexOf('id="searchBtn"') < template.indexOf('id="profileBtn"'));
@@ -320,7 +336,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   assert.match(template, /Save-day reminder/);
   assert.match(template, /What's new/);
   assert.match(template, /Task deleted/);
-  assert.match(template, /20261221-23/);
+  assert.match(template, /20261221-24/);
 
   assert.match(appScript, /searchAll\(state, query, todayKey\)/);
   assert.match(appScript, /addRecentColor/);
@@ -336,7 +352,8 @@ test("expanded design UI markers are present and superseded controls are gone", 
   assert.match(appScript, /shouldShowReminder/);
   assert.match(appScript, /Notification\.requestPermission/);
   assert.match(appScript, /whatsNewSeenVersion/);
-  assert.match(appScript, /service-worker\.js\?v=20261221-23/);
+  assert.match(appScript, /"\.\/service-worker\.js"/);
+  assert.doesNotMatch(appScript, /service-worker\.js\?v=/);
   assert.doesNotMatch(appScript, /APP_COLORS|color\.light|color\.dark/);
 
   assert.match(styles, /\.profile-btn \{[^}]*width: 52px;[^}]*min-width: 52px;[^}]*max-width: 52px;[^}]*height: 52px;[^}]*flex: 0 0 52px;/s);
@@ -347,7 +364,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   assert.match(styles, /\.search-line \{[^}]*border-bottom: 2px solid var\(--accent\);[^}]*background: transparent;/s);
   assert.match(styles, /html\[data-theme="dark"\] \{[^}]*--accent: #f5f3ef;[^}]*--accent-soft: #343943;/s);
   assert.doesNotMatch(styles, /#62b98d|accent-color/);
-  assert.match(worker, /tracker-v23/);
+  assert.match(worker, /tracker-v24/);
 });
 
 
@@ -604,7 +621,7 @@ test("landing page, settings sections, calendar auto-refresh, shared version his
   assert.deepEqual(WHATS_NEW, VERSION_HISTORY[0].changes);
   assert.deepEqual(
     VERSION_HISTORY.slice(0, 4).map((entry) => entry.version),
-    ["20261221-23", "20261221-22", "20261221-21", "20261221-20"]
+    ["20261221-24", "20261221-23", "20261221-22", "20261221-21"]
   );
   assert.ok(VERSION_HISTORY.length >= 6);
   assert.match(appScript, /VERSION_HISTORY\[0\]\.changes/);
@@ -625,7 +642,7 @@ test("landing page, settings sections, calendar auto-refresh, shared version his
   assert.match(template, /Chrome Apps/);
   assert.match(template, /id="openAppGuidance"/);
   assert.match(template, /id="landingVersionHistory"/);
-  assert.match(template, /Latest version <strong>20261221-23<\/strong>/);
+  assert.match(template, /Latest version <strong>20261221-24<\/strong>/);
   assert.match(styles, /html\[data-surface="landing"\] #trackerApp/);
   assert.match(styles, /html\[data-surface="app"\] #landingPage/);
   // Landing never renders/persists the personal app
@@ -822,13 +839,31 @@ test("installed app auto update check: open/return/online, no periodic timer, ma
   // then retries on render/dialog close/focusout; Later is session-only
   // and App & Version status + enabled Update remain.
   assert.match(appScript, /function isUpdatePopupSafeToShow\(\)/);
-  assert.match(appScript, /isStandaloneApp && !isLandingPage && updateAvailable && !updatePopupDismissed/);
+  assert.match(appScript, /isStandaloneApp && !isLandingPage && updateAvailable &&\s*updatePopupDismissedKey !== updatePopupKey/);
   assert.match(appScript, /!editingId && !document\.querySelector\("\.task-bubble\.dragging"\) && !typing && !anotherDialogOpen/);
   assert.match(appScript, /updatePopupPending = true;[\s\S]*updatePopupOverlay\.hidden = true;/);
-  assert.match(appScript, /function dismissUpdatePopupForSession\(\) \{[\s\S]*updatePopupDismissed = true;[\s\S]*✨ New version available\. Tap Update app/);
+  assert.match(appScript, /function dismissUpdatePopupForSession\(\) \{[\s\S]*updatePopupDismissedKey = updatePopupKey;[\s\S]*rememberUpdatePopupShown\(updatePopupKey\);[\s\S]*✨ New version available\. Tap Update app/);
   assert.match(appScript, /updateLaterBtn\.addEventListener\("click", dismissUpdatePopupForSession\)/);
   assert.match(appScript, /updateNowBtn\.addEventListener\("click", applyAppUpdate\)/);
   assert.match(appScript, /document\.addEventListener\("focusout", \(\) => setTimeout\(maybeShowUpdatePopup, 0\)\)/);
+  // Regression: one modal, one popup per waiting version/session.
+  // A versioned worker script URL used to reinstall the same version
+  // after the update reload and show this popup a second time.
+  assert.equal((template.match(/id="updatePopupOverlay"/g) || []).length, 1);
+  assert.equal((template.match(/id="updateNowBtn"/g) || []).length, 1);
+  assert.equal((template.match(/id="updateLaterBtn"/g) || []).length, 1);
+  assert.match(appScript, /UPDATE_POPUP_SHOWN_SESSION_KEY/);
+  assert.match(appScript, /getUpdatePopupShownKey\(\) === updatePopupKey && updatePopupVisibleKey !== updatePopupKey/);
+  assert.match(appScript, /updatePopupVisibleKey = updatePopupKey;[\s\S]*rememberUpdatePopupShown\(updatePopupKey\);[\s\S]*updatePopupOverlay\.hidden = false;/);
+  assert.match(appScript, /if \(updateMarkPromise\) return updateMarkPromise;/);
+  assert.match(appScript, /watchedInstallingWorkers\.has\(worker\)/);
+  assert.match(appScript, /updateCandidatePromises\.has\(worker\)/);
+  assert.match(appScript, /serviceWorkerRegistrationPromise/);
+  assert.match(appScript, /if \(updateInitAttached\) return;/);
+  assert.match(appScript, /worker\.postMessage\(\{ type: "GET_VERSION" \}, \[channel\.port2\]\)/);
+  assert.match(appScript, /if \(version && version === window\.Routine\.APP_VERSION\) return null;/);
+  assert.match(worker, /const APP_VERSION = "20261221-24";/);
+  assert.match(worker, /event\.data\.type === "GET_VERSION"[\s\S]*version: APP_VERSION/);
   assert.ok((appScript.match(/maybeShowUpdatePopup\(\);/g) || []).length >= 8);
 
   // Automatic checks: open, visibility return, focus, online; no periodic timer
@@ -843,7 +878,8 @@ test("installed app auto update check: open/return/online, no periodic timer, ma
   assert.match(appScript, /checkUpdateBtn\.addEventListener\("click", \(\) => checkForAppUpdate\("manual"\)\)/);
 
   // Fresh SW script, waiting/installing detection, clear statuses
-  assert.match(appScript, /service-worker\.js\?v=20261221-23",\s*\{ updateViaCache: "none" \}/);
+  assert.match(appScript, /navigator\.serviceWorker\.register\(\s*"\.\/service-worker\.js",\s*\{ updateViaCache: "none" \}/);
+  assert.doesNotMatch(appScript, /service-worker\.js\?v=/);
   assert.match(appScript, /registration\.update\(\)/);
   assert.match(appScript, /addEventListener\("updatefound"/);
   assert.match(appScript, /watchInstallingWorker\(registration\.installing\)/);
@@ -862,8 +898,8 @@ test("installed app auto update check: open/return/online, no periodic timer, ma
   assert.match(appScript, /if \(refreshingForUpdate\) return;\s*refreshingForUpdate = true;\s*window\.location\.reload\(\)/);
 
   // Worker: versioned shell fetched fresh, network-first, claim in activate
-  assert.match(worker, /tracker-v23/);
-  assert.match(worker, /app\.js\?v=20261221-23/);
+  assert.match(worker, /tracker-v24/);
+  assert.match(worker, /app\.js\?v=20261221-24/);
   assert.match(worker, /new Request\(url, \{ cache: "reload" \}\)/);
   assert.match(worker, /fetch\(event\.request, \{ cache: "reload" \}\)/);
   assert.match(worker, /\.then\(\(\) => self\.clients\.claim\(\)\)/);
