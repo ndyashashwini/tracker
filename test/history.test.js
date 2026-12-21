@@ -252,8 +252,8 @@ test("expanded design UI markers are present and superseded controls are gone", 
   const styles = fs.readFileSync(path.join(root, "styles.css"), "utf8");
   const worker = fs.readFileSync(path.join(root, "service-worker.js"), "utf8");
 
-  assert.equal(APP_VERSION, "20261221-12");
-  assert.ok(WHATS_NEW.length >= 5);
+  assert.equal(APP_VERSION, "20261221-13");
+  assert.ok(WHATS_NEW.length >= 3);
   assert.match(template, /id="searchBtn"[^>]*>🔎/);
   assert.ok(template.indexOf('id="searchBtn"') < template.indexOf('id="profileBtn"'));
   assert.doesNotMatch(template, /History<\/button>\s*<button[^>]*>🔎/);
@@ -270,7 +270,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   assert.match(template, /Save-day reminder/);
   assert.match(template, /What's new/);
   assert.match(template, /Task deleted/);
-  assert.match(template, /20261221-12/);
+  assert.match(template, /20261221-13/);
 
   assert.match(appScript, /searchAll\(state, query, todayKey\)/);
   assert.match(appScript, /addRecentColor/);
@@ -286,7 +286,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   assert.match(appScript, /shouldShowReminder/);
   assert.match(appScript, /Notification\.requestPermission/);
   assert.match(appScript, /whatsNewSeenVersion/);
-  assert.match(appScript, /service-worker\.js\?v=20261221-12/);
+  assert.match(appScript, /service-worker\.js\?v=20261221-13/);
   assert.doesNotMatch(appScript, /APP_COLORS|color\.light|color\.dark/);
 
   assert.match(styles, /\.profile-btn \{[^}]*width: 52px;[^}]*min-width: 52px;[^}]*max-width: 52px;[^}]*height: 52px;[^}]*flex: 0 0 52px;/s);
@@ -297,7 +297,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   assert.match(styles, /\.search-line \{[^}]*border-bottom: 2px solid var\(--accent\);[^}]*background: transparent;/s);
   assert.match(styles, /html\[data-theme="dark"\] \{[^}]*--accent: #f5f3ef;[^}]*--accent-soft: #343943;/s);
   assert.doesNotMatch(styles, /#62b98d|accent-color/);
-  assert.match(worker, /tracker-v12/);
+  assert.match(worker, /tracker-v13/);
 });
 
 
@@ -320,6 +320,52 @@ test("profile name is mandatory and cannot be blank", () => {
   assert.doesNotMatch(template, /Profile name \(optional\)/);
   assert.match(appScript, /validateProfileName\(true\)/);
   assert.match(appScript, /saveProfileBtn\.disabled = !valid/);
+});
+
+test("profile Save is top-right, auto-saves, emoji closes box, and calendar notes popup exists", () => {
+  const template = fs.readFileSync(path.join(root, "page-template.js"), "utf8");
+  const appScript = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  const styles = fs.readFileSync(path.join(root, "styles.css"), "utf8");
+
+  // Save sits in the settings header (top-right), not under the name field
+  const header = template.slice(template.indexOf('class="settings-header"'), template.indexOf('class="settings-section"'));
+  assert.match(header, /class="settings-header-actions"/);
+  assert.match(header, /id="saveProfileBtn"[^>]*>Save</);
+  assert.ok(header.indexOf('id="saveProfileBtn"') < header.indexOf('id="closeSettingsBtn"'));
+  assert.equal((template.match(/id="saveProfileBtn"/g) || []).length, 1);
+  assert.doesNotMatch(template, />Save profile</);
+
+  // Auto-save valid name; emoji/photo selection closes emoji box
+  assert.match(appScript, /function autoSaveProfileName\(\)/);
+  assert.match(appScript, /profileNameInput\.addEventListener\("input", \(\) => autoSaveProfileName\(\)\)/);
+  assert.match(appScript, /function closeEmojiPicker\(\)/);
+  assert.ok((appScript.match(/closeEmojiPicker\(\);/g) || []).length >= 2);
+
+  // Clicking Save closes the profile/settings popup
+  const saveHandler = appScript.slice(appScript.indexOf('saveProfileBtn.addEventListener'));
+  assert.match(saveHandler.slice(0, 500), /settingsOverlay\.hidden = true/);
+
+  // Notes symbol near Connect, popup with only the Console link, OK closes
+  assert.ok(template.indexOf('id="googleConnectBtn"') < template.indexOf('id="googleNotesBtn"'));
+  assert.match(template, /id="googleNotesBtn"[^>]*>📝</);
+  assert.match(template, /id="googleNotesOverlay"[^>]*hidden/);
+  assert.match(template, /id="googleNotesOkBtn"[^>]*>OK</);
+  const notes = template.slice(template.indexOf('id="googleNotesOverlay"'), template.indexOf('id="undoToast"'));
+  assert.equal((notes.match(/href=/g) || []).length, 1);
+  assert.match(notes, /href="https:\/\/console\.cloud\.google\.com\/"[^>]*>Google Cloud Console</);
+  assert.match(notes, /https:\/\/ndyashashwini\.github\.io/);
+  assert.match(notes, /Authorized redirect URIs empty/);
+  assert.match(notes, /Client ID only/);
+  assert.match(notes, /Never paste the Client Secret/);
+  assert.match(notes, /Do not enable billing, do not add a card, and do not activate the \$300 trial/);
+  assert.match(notes, /Free for personal use/);
+  assert.match(notes, /Refresh pulls today's schedule/);
+  assert.match(notes, /Disconnect removes calendar events from Tracker only/);
+  assert.match(notes, /reconnect anytime/);
+  assert.match(appScript, /googleNotesBtn\.addEventListener\("click"/);
+  assert.match(appScript, /googleNotesOkBtn\.addEventListener\("click"[\s\S]{0,200}googleNotesOverlay\.hidden = true/);
+  assert.match(styles, /\.settings-header-actions \{/);
+  assert.match(styles, /\.notes-symbol-btn \{/);
 });
 
 test("task start/end times migrate legacy text and validate order", () => {

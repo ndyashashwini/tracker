@@ -48,6 +48,8 @@ One-time Google setup:
 7. Create the client and copy the **Client ID**. Do not copy or paste any client secret into Tracker.
 8. Open installed Tracker → profile → **Google Calendar**, paste the Client ID, tap **Connect Google Calendar**, allow read-only access, and choose calendars to pull.
 
+In Tracker Settings, tap the 📝 notes symbol near **Connect Google Calendar** for these steps inside the app; tap **OK** to close the notes. Only the Google Cloud Console link is shown there, and the remaining steps are plain text.
+
 The Client ID is a public app identifier, not a password. Tracker stores it in your Tracker settings/data so you do not need to paste it every time. Google may ask you to reconnect when permission expires.
 
 The deployed site is also an installable web app. Install it or add it to the home screen/dock, then open it from its **Tracker** icon; it opens in standalone mode without the browser address bar.

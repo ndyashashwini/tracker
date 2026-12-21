@@ -15,14 +15,11 @@
     { id: "shopping", icon: "🛒", label: "Shopping" }
   ];
 
-  const APP_VERSION = "20261221-12";
+  const APP_VERSION = "20261221-13";
   const WHATS_NEW = [
-    "Simple save-day reminder switch with bell",
-    "Profile emoji picker with last 4 recent emojis",
-    "Mandatory profile name for future login",
-    "Task start and end times",
-    "Google Calendar read-only schedule and overlap warnings",
-    "Backup now before future sync"
+    "Profile auto-saves; Save is now at the top-right",
+    "Selecting an emoji closes the emoji box",
+    "Tap 📝 near Google Calendar Connect for clear connection notes"
   ];
   const PROFILE_EMOJIS = ["🌸", "🦋", "🌙", "⭐", "🐱", "🌿", "🌻", "🍀", "💜", "☀️", "🌈", "🪷", "🐼", "🦊", "🐰", "🍓", "☕", "📚", "🎧", "🧘", "🌊", "🔥", "🍎", "🎨"];
   const LEGACY_APP_COLORS = {

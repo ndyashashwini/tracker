@@ -1,4 +1,4 @@
-function renderPage({ assetBase = "./", assetVersion = "20261221-12", footer = "" } = {}) {
+function renderPage({ assetBase = "./", assetVersion = "20261221-13", footer = "" } = {}) {
   const asset = (file) => `${assetBase}${file}?v=${assetVersion}`;
   return `<!DOCTYPE html>
 <html lang="en" data-theme="light">
@@ -150,7 +150,10 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-12", footer = "
             <p id="profileNameDisplay" class="muted">Profile name required</p>
           </div>
         </div>
-        <button id="closeSettingsBtn" class="plain-btn" type="button" aria-label="Close settings">✕</button>
+        <div class="settings-header-actions">
+          <button id="saveProfileBtn" class="save-profile-btn" type="button">Save</button>
+          <button id="closeSettingsBtn" class="plain-btn" type="button" aria-label="Close settings">✕</button>
+        </div>
       </div>
 
       <div class="settings-section">
@@ -160,9 +163,6 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-12", footer = "
           <input id="profileNameInput" type="text" maxlength="60" placeholder="Your name" required aria-required="true" autocomplete="name" />
         </label>
         <p id="profileNameError" class="form-error" role="alert" hidden>Profile name is required. Please enter your name.</p>
-        <div class="button-row">
-          <button id="saveProfileBtn" type="button">Save profile</button>
-        </div>
         <div id="emojiPicker" class="emoji-picker" hidden>
           <h4>Recent emojis</h4>
           <div id="recentEmojiOptions" class="emoji-options" aria-label="Recent profile emojis"></div>
@@ -235,6 +235,7 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-12", footer = "
         </label>
         <div class="button-row">
           <button id="googleConnectBtn" type="button">Connect Google Calendar</button>
+          <button id="googleNotesBtn" class="notes-symbol-btn" type="button" aria-label="Open notes: how to connect Google Calendar" title="Notes: how to connect">📝</button>
           <button id="googleRefreshBtn" class="secondary" type="button" hidden>Refresh schedule</button>
           <button id="googleDisconnectBtn" class="secondary" type="button" hidden>Disconnect</button>
         </div>
@@ -254,7 +255,7 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-12", footer = "
       <div class="settings-section">
         <button id="updateAppBtn" class="update-btn" type="button" disabled>Update app</button>
         <p id="updateStatus" class="update-status" role="status">No update available.</p>
-        <p class="muted settings-note">Tracker version <span id="appVersion">20261221-12</span></p>
+        <p class="muted settings-note">Tracker version <span id="appVersion">20261221-13</span></p>
       </div>
 
       <div class="settings-section uninstall-section">
@@ -272,6 +273,29 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-12", footer = "
       <h2 id="whatsNewTitle">🧾 What's new</h2>
       <ul id="whatsNewList" class="whats-new-list"></ul>
       <button id="whatsNewGotItBtn" type="button">Got it</button>
+    </section>
+  </div>
+
+  <div id="googleNotesOverlay" class="settings-overlay" hidden>
+    <section class="settings-panel google-notes-panel" role="dialog" aria-modal="true" aria-labelledby="googleNotesTitle">
+      <h2 id="googleNotesTitle">📝 How to connect Google Calendar</h2>
+      <p class="muted settings-note">Free for personal use on the Standard Tier. Do not enable billing, do not add a card, and do not activate the $300 trial.</p>
+      <ol class="google-notes-list">
+        <li>Open <a href="https://console.cloud.google.com/" target="_blank" rel="noopener noreferrer">Google Cloud Console</a> and sign in with the same Google account as your Google Calendar.</li>
+        <li>Create a project named Tracker, or select your existing Tracker project from the top bar. Location: No organization, if shown.</li>
+        <li>Open APIs &amp; Services → Library, search Google Calendar API, and enable it.</li>
+        <li>Open Google Auth platform → Branding. App name: Tracker. User support email and contact email: your Gmail.</li>
+        <li>Open Google Auth platform → Audience. Choose External if asked. Under Test users, add your Gmail and save.</li>
+        <li>Open Google Auth platform → Clients → Create Client. Application type: Web application. Name: Tracker Web.</li>
+        <li>Under Authorized JavaScript origins, add exactly: <code>https://ndyashashwini.github.io</code></li>
+        <li>Leave Authorized redirect URIs empty. Tracker does not need a redirect URI.</li>
+        <li>Click Create and copy the Client ID only. It ends with .apps.googleusercontent.com. Never paste the Client Secret in Tracker.</li>
+        <li>Come back to Tracker → Profile/Settings → Google Calendar. Paste the Client ID, tap Connect, choose your Google account, allow read-only access, and choose which calendars to pull.</li>
+        <li>Refresh pulls today's schedule again. Disconnect removes calendar events from Tracker only; your Google Calendar stays safe, and you can reconnect anytime with the same Client ID.</li>
+      </ol>
+      <div class="google-notes-actions">
+        <button id="googleNotesOkBtn" type="button">OK</button>
+      </div>
     </section>
   </div>
 

@@ -66,6 +66,9 @@ const googleClientIdInput = document.querySelector("#googleClientIdInput");
 const googleConnectBtn = document.querySelector("#googleConnectBtn");
 const googleRefreshBtn = document.querySelector("#googleRefreshBtn");
 const googleDisconnectBtn = document.querySelector("#googleDisconnectBtn");
+const googleNotesBtn = document.querySelector("#googleNotesBtn");
+const googleNotesOverlay = document.querySelector("#googleNotesOverlay");
+const googleNotesOkBtn = document.querySelector("#googleNotesOkBtn");
 const googleCalendarStatus = document.querySelector("#googleCalendarStatus");
 const googleCalendarChoices = document.querySelector("#googleCalendarChoices");
 const scheduleSection = document.querySelector("#scheduleSection");
@@ -86,7 +89,7 @@ const pageTabs = [...document.querySelectorAll(".page-tab")];
 if (!window.Routine || typeof window.Routine.localDateKey !== "function") {
   if (!sessionStorage.getItem("tracker-cache-retry")) {
     sessionStorage.setItem("tracker-cache-retry", "true");
-    window.location.replace("./?refresh=12");
+    window.location.replace("./?refresh=13");
   }
   throw new Error("Tracker files are updating. Please refresh once.");
 }
@@ -333,6 +336,21 @@ function validateProfileName(showError = true) {
   if (profileNameInput) profileNameInput.setAttribute("aria-invalid", String(!valid));
   if (saveProfileBtn) saveProfileBtn.disabled = !valid;
   return valid;
+}
+
+function closeEmojiPicker() {
+  if (emojiPicker) emojiPicker.hidden = true;
+  if (settingsAvatarBtn) settingsAvatarBtn.setAttribute("aria-expanded", "false");
+}
+
+function autoSaveProfileName() {
+  if (!profileNameInput) return false;
+  const valid = validateProfileName(true);
+  if (!valid) return false;
+  state.settings.profileName = profileNameInput.value.trim().slice(0, 60);
+  if (profileNameDisplay) profileNameDisplay.textContent = state.settings.profileName;
+  persist();
+  return true;
 }
 
 function setGoogleCalendarStatus(message) {
@@ -802,7 +820,7 @@ if ("serviceWorker" in navigator) {
   window.addEventListener("load", async () => {
     try {
       serviceWorkerRegistration = await navigator.serviceWorker.register(
-        "./service-worker.js?v=20261221-12"
+        "./service-worker.js?v=20261221-13"
       );
       if (serviceWorkerRegistration.waiting && navigator.serviceWorker.controller) {
         markUpdateAvailable();
@@ -863,6 +881,7 @@ function renderEmojiButtons(container, emojis) {
       state.settings.profileEmoji = emoji;
       state.settings.profilePhoto = "";
       state.settings.recentEmojis = window.Routine.addRecentEmoji(state.settings.recentEmojis, emoji, PROFILE_EMOJIS);
+      closeEmojiPicker();
       applySettings();
       persist();
     });
@@ -995,7 +1014,11 @@ if (settingsOverlay) {
   });
 }
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && settingsOverlay && !settingsOverlay.hidden) {
+  if (event.key !== "Escape") return;
+  if (googleNotesOverlay && !googleNotesOverlay.hidden) {
+    googleNotesOverlay.hidden = true;
+    googleNotesBtn?.focus();
+  } else if (settingsOverlay && !settingsOverlay.hidden) {
     settingsOverlay.hidden = true;
   }
 });
@@ -1033,7 +1056,7 @@ if (profilePhotoInput) {
       const height = image.height * scale;
       context.drawImage(image, (size - width) / 2, (size - height) / 2, width, height);
       state.settings.profilePhoto = canvas.toDataURL("image/jpeg", 0.82);
-      if (emojiPicker) emojiPicker.hidden = true;
+      closeEmojiPicker();
       URL.revokeObjectURL(objectUrl);
       profilePhotoInput.value = "";
       applySettings();
@@ -1065,19 +1088,40 @@ if (customColorInput) {
   });
 }
 if (profileNameInput) {
-  profileNameInput.addEventListener("input", () => validateProfileName(true));
-  profileNameInput.addEventListener("blur", () => validateProfileName(true));
+  profileNameInput.addEventListener("input", () => autoSaveProfileName());
+  profileNameInput.addEventListener("blur", () => autoSaveProfileName());
 }
 if (saveProfileBtn) {
   saveProfileBtn.addEventListener("click", () => {
-    if (!validateProfileName(true)) {
+    if (!autoSaveProfileName()) {
       profileNameInput?.focus();
       return;
     }
-    state.settings.profileName = profileNameInput.value.trim().slice(0, 60);
     applySettings();
     persist();
     setStorageStatus(`💾 Profile saved · ${formatSaveTime()}`);
+    if (settingsOverlay) settingsOverlay.hidden = true;
+    profileBtn?.focus();
+  });
+}
+if (googleNotesBtn) {
+  googleNotesBtn.addEventListener("click", () => {
+    if (googleNotesOverlay) googleNotesOverlay.hidden = false;
+    googleNotesOkBtn?.focus();
+  });
+}
+if (googleNotesOkBtn) {
+  googleNotesOkBtn.addEventListener("click", () => {
+    if (googleNotesOverlay) googleNotesOverlay.hidden = true;
+    googleNotesBtn?.focus();
+  });
+}
+if (googleNotesOverlay) {
+  googleNotesOverlay.addEventListener("click", (event) => {
+    if (event.target === googleNotesOverlay) {
+      googleNotesOverlay.hidden = true;
+      googleNotesBtn?.focus();
+    }
   });
 }
 if (reminderEnabledInput) {

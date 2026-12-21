@@ -873,3 +873,48 @@ html[data-theme="dark"] .overlap-warning { border-color: #d99a25; }
 @media (max-width: 620px) {
   .time-fields { grid-template-columns: 1fr; }
 }
+
+/* Save top-right + Google Calendar notes popup */
+.settings-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+.save-profile-btn { padding: 9px 18px; }
+.notes-symbol-btn {
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--text);
+  border: 1px solid var(--border);
+  box-shadow: 0 4px 0 var(--shadow-accent), 0 8px 16px rgba(60,48,30,.10);
+  font-size: 1.15rem;
+  line-height: 1;
+}
+.google-notes-panel { width: min(560px, 100%); }
+.google-notes-panel h2 { margin-top: 0; }
+.google-notes-list {
+  color: var(--muted);
+  line-height: 1.65;
+  padding-left: 22px;
+  margin: 12px 0 0;
+}
+.google-notes-list li { margin-bottom: 8px; }
+.google-notes-list code {
+  color: var(--text);
+  background: var(--accent-soft);
+  border-radius: 6px;
+  padding: 1px 6px;
+  word-break: break-all;
+}
+.google-notes-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+.google-notes-actions button { min-width: 84px; }
