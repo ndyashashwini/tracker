@@ -4,7 +4,7 @@
 
 **Repository:** https://github.com/ndyashashwini/tracker
 
-**Current version:** 20261221-25
+**Current version:** 20261221-26
 
 A small daily-routine checklist app, made as a friendly project for practising DevOps.
 
@@ -20,7 +20,7 @@ Routine included:
 - Dinner at 7:15 PM
 - Practice, prepare tomorrow's breakfast, pending tasks, sleep early
 
-Tracker has separate Today, Study, Outing plan, and Summary pages. The Outing plan heading has a small **Budget app ↗** connector, grey/disabled until the separate Budget app URL is ready; Tracker has no expenses, amount fields, or outing-steps UI. Pages sit behind one top tab bar, with one common plain search symbol beside the profile. Search checks all four tabs and groups results by tab. Tasks support start/end times plus an optional time label, up to two symbols, page filters, round checkboxes, plain Edit, description, Study/Outing plan due dates, a small plain round “Keep for next day” checkbox (on by default), undo delete, and long-press whole-bubble drag reorder.
+Tracker has separate Today, Study, Outing plan, and Summary pages. The Outing plan heading has a small **Budget app ↗** connector, grey/disabled until the separate Budget app URL is ready; Tracker has no expenses, amount fields, or outing-steps UI. Pages sit behind one top tab bar, with one common plain search symbol beside the profile. Search checks all four tabs and groups results by tab. Tasks support start/end times plus an optional time label, up to two symbols, page filters, round checkboxes, plain Edit, description, Study/Outing plan due dates, a small plain round “Keep for next day” checkbox (on by default), undo delete, and long-press whole-bubble drag reorder. Timed tasks on Today, Study, and Outing plan arrange themselves by start time (same-time tasks keep your order); tasks without time keep the manual place where you drag them between timed tasks. Adding or editing a time repositions the task automatically. Task overlap up to 15 minutes is allowed quietly; overlap over 15 minutes warns on that page and suggests a move time or **Keep both**, without changing times silently.
 
 The installed app also has My Profile/Settings organised into Profile, Appearance, Reminder, Calendar, Data & Backup, App & Version, Uninstall, and Notes sections, with mandatory profile name, an emoji picker with last-four recent emojis or photo at a fixed size, light/dark switch, last-four recent colours plus a custom colour picker (disabled in dark mode), heading/body fonts, a whole-app text size slider (85%–125%, drag from small A to large A, reset to 100%), save-day reminder, automatic update checking (on open, on return, and back online — no periodic timer — plus a manual Check for update button in App & Version with clear updated/new-version status; after pushing code and the pipeline deploying, reopening or returning to installed Tracker shows a centered “✨ New version available” popup once for that version with Update now / Later (Later keeps the status and enabled Update button in App & Version; the popup waits while editing, dragging, typing, or another dialog is open and never shows on the landing page)), What's new, and uninstall guidance. Dark mode stays charcoal, grey, and soft white. Settings → Notes, below Uninstall, stores future update ideas with add, tick-when-done, and delete; notes save with Tracker data in the chosen folder and JSON backup.
 

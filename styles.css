@@ -948,6 +948,8 @@ label:has(> .round-checkbox-input:focus-visible) > .round-checkbox {
 .schedule-section[hidden] { display: none; }
 .schedule-section h3 { margin-top: 0; }
 .schedule-list, .overlap-list { display: grid; gap: .5625rem; }
+.task-overlap-list { margin-top: .875rem; }
+.task-overlap-list[hidden] { display: none; }
 .schedule-row {
   display: flex;
   justify-content: space-between;

@@ -1,11 +1,11 @@
-const CACHE_NAME = "tracker-v25";
-const APP_VERSION = "20261221-25";
+const CACHE_NAME = "tracker-v26";
+const APP_VERSION = "20261221-26";
 const APP_SHELL = [
   "./",
   "./index.html",
-  "./styles.css?v=20261221-25",
-  "./routine.js?v=20261221-25",
-  "./app.js?v=20261221-25",
+  "./styles.css?v=20261221-26",
+  "./routine.js?v=20261221-26",
+  "./app.js?v=20261221-26",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",

@@ -15,10 +15,19 @@
     { id: "shopping", icon: "🛒", label: "Shopping" }
   ];
 
-  const APP_VERSION = "20261221-25";
+  const APP_VERSION = "20261221-26";
   // One shared list: the website landing page and the in-app What's new
   // both read VERSION_HISTORY, so they can never disagree.
   const VERSION_HISTORY = [
+    {
+      version: "20261221-26",
+      title: "Auto-arrange by time + task overlap help",
+      changes: [
+        "Timed tasks on Today, Study, and Outing plan arrange themselves by start time; tasks without time keep the place where you drag them",
+        "Adding or editing a task time moves it to the correct time place, while same-time tasks keep your order",
+        "Task overlap up to 15 minutes is allowed quietly; more than 15 minutes warns and suggests a move time or Keep both, without changing times silently"
+      ]
+    },
     {
       version: "20261221-25",
       title: "Notes stay-and-save fix",
@@ -525,6 +534,105 @@
     return overlaps;
   }
 
+  // Timed tasks fill the timed slots in start-time order. Untimed tasks
+  // keep their exact manual slots, so dragging an untimed task between
+  // timed tasks is preserved while timed tasks arrange themselves.
+  // Same-start timed tasks keep their existing (manual) order.
+  function arrangeTasksByTime(tasks) {
+    const items = Array.isArray(tasks) ? [...tasks] : [];
+    const timed = items
+      .map((task, index) => ({ task, index, interval: taskInterval(task) }))
+      .filter((item) => item.interval)
+      .sort((a, b) => a.interval.start - b.interval.start || a.index - b.index);
+    let timedIndex = 0;
+    return items.map((task) => taskInterval(task) ? timed[timedIndex++].task : task);
+  }
+
+  function findTaskOverlaps(tasks, page = "today", dismissed = []) {
+    const dismissedSet = new Set(Array.isArray(dismissed) ? dismissed : []);
+    const timed = (tasks || [])
+      .map((task, index) => ({ task: normalizeTask(task), index, interval: taskInterval(task) }))
+      .filter((item) => item.interval)
+      .sort((a, b) => a.interval.start - b.interval.start || a.index - b.index);
+    const parent = timed.map((_, index) => index);
+    const findRoot = (index) => parent[index] === index ? index : (parent[index] = findRoot(parent[index]));
+    const union = (a, b) => { parent[findRoot(b)] = findRoot(a); };
+    const edges = [];
+    for (let firstIndex = 0; firstIndex < timed.length; firstIndex += 1) {
+      for (let secondIndex = firstIndex + 1; secondIndex < timed.length; secondIndex += 1) {
+        const first = timed[firstIndex];
+        const second = timed[secondIndex];
+        if (second.interval.start >= first.interval.end) break;
+        const overlapMinutes = Math.min(first.interval.end, second.interval.end) - second.interval.start;
+        if (overlapMinutes <= 15) continue;
+        union(firstIndex, secondIndex);
+        edges.push({ firstIndex, secondIndex, overlapMinutes });
+      }
+    }
+    const components = new Map();
+    edges.forEach((edge) => {
+      const root = findRoot(edge.firstIndex);
+      if (!components.has(root)) components.set(root, { indexes: new Set(), edges: [] });
+      const component = components.get(root);
+      component.indexes.add(edge.firstIndex);
+      component.indexes.add(edge.secondIndex);
+      component.edges.push(edge);
+    });
+    const overlaps = [];
+    components.forEach((component) => {
+      const items = [...component.indexes].sort((a, b) => a - b).map((index) => timed[index]);
+      // One warning per connected overlap group. Move the second task in
+      // the group (the first later-starting conflict); its suggested time
+      // is after every blocker, so a chain such as Class/Cook/Clean does
+      // not produce duplicate warnings for the same plan.
+      const movable = items[1] || items[0];
+      const others = items.filter((item) => item.task.id !== movable.task.id);
+      const overlapMinutes = Math.max(...component.edges.map((edge) => edge.overlapMinutes));
+      const other = others.reduce((largest, candidate) => {
+        const overlapWithMovable = (item) => Math.max(0, Math.min(item.interval.end, movable.interval.end) - Math.max(item.interval.start, movable.interval.start));
+        return overlapWithMovable(candidate) > overlapWithMovable(largest) ? candidate : largest;
+      }, others[0]);
+      const key = [
+        "task", page, movable.task.id,
+        ...items.map((item) => `${item.task.id}:${minutesToClock(item.interval.start)}-${minutesToClock(item.interval.end)}`)
+      ].join("|");
+      if (dismissedSet.has(key)) return;
+      const duration = movable.interval.end - movable.interval.start;
+      let suggestedStart = Math.max(...others.map((item) => item.interval.end));
+      const blockers = timed
+        .filter((item) => item.task.id !== movable.task.id)
+        .map((item) => item.interval)
+        .sort((a, b) => a.start - b.start);
+      let moved = true;
+      while (moved) {
+        moved = false;
+        for (const blocker of blockers) {
+          if (suggestedStart < blocker.end && blocker.start < suggestedStart + duration) {
+            suggestedStart = blocker.end;
+            moved = true;
+          }
+        }
+      }
+      const suggestedEnd = suggestedStart + duration;
+      overlaps.push({
+        key,
+        page,
+        overlapMinutes,
+        taskId: movable.task.id,
+        taskTitle: movable.task.title,
+        taskStartTime: minutesToClock(movable.interval.start),
+        taskEndTime: minutesToClock(movable.interval.end),
+        otherTaskId: other.task.id,
+        otherTaskTitle: other.task.title,
+        otherTaskStartTime: minutesToClock(other.interval.start),
+        otherTaskEndTime: minutesToClock(other.interval.end),
+        suggestedStartTime: suggestedEnd <= 23 * 60 + 59 ? minutesToClock(suggestedStart) : "",
+        suggestedEndTime: suggestedEnd <= 23 * 60 + 59 ? minutesToClock(suggestedEnd) : ""
+      });
+    });
+    return overlaps;
+  }
+
   function hexToRgb(hex) {
     const value = normalizeHexColor(hex) || DEFAULT_APP_COLOR;
     return [1, 3, 5].map((index) => parseInt(value.slice(index, index + 2), 16));
@@ -610,6 +718,7 @@
       googleEvents: normalizeCalendarEvents(settings.googleEvents),
       googleLastSync: typeof settings.googleLastSync === "string" ? settings.googleLastSync : "",
       overlapDismissals: [...new Set(Array.isArray(settings.overlapDismissals) ? settings.overlapDismissals.map(String) : [])].slice(-200),
+      taskOverlapDismissals: [...new Set(Array.isArray(settings.taskOverlapDismissals) ? settings.taskOverlapDismissals.map(String) : [])].slice(-200),
       whatsNewSeenVersion: typeof settings.whatsNewSeenVersion === "string" ? settings.whatsNewSeenVersion : ""
     };
   }
@@ -645,7 +754,7 @@
       .filter((task) => task.keepForNextDay || !task.oneDayDate || task.oneDayDate >= todayKey);
     const keptIds = new Set(keptTasks.map((task) => task.id));
     return {
-      tasks: keptTasks,
+      tasks: arrangeTasksByTime(keptTasks),
       // Kept tasks start the new day unticked on every page.
       doneIds: (doneIds || []).filter((id) => keptIds.has(id) && false)
     };
@@ -1172,6 +1281,8 @@
     normalizeCalendarEvent,
     normalizeCalendarEvents,
     findCalendarOverlaps,
+    arrangeTasksByTime,
+    findTaskOverlaps,
     readableColorTokens,
     normalizeSettings,
     normalizeTask,

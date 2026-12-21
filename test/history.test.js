@@ -40,6 +40,8 @@ const {
   normalizeCalendarEvent,
   normalizeCalendarEvents,
   findCalendarOverlaps,
+  arrangeTasksByTime,
+  findTaskOverlaps,
   APP_VERSION,
   VERSION_HISTORY,
   WHATS_NEW,
@@ -333,7 +335,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   const styles = fs.readFileSync(path.join(root, "styles.css"), "utf8");
   const worker = fs.readFileSync(path.join(root, "service-worker.js"), "utf8");
 
-  assert.equal(APP_VERSION, "20261221-25");
+  assert.equal(APP_VERSION, "20261221-26");
   assert.ok(WHATS_NEW.length >= 3);
   assert.match(template, /id="searchBtn"[^>]*>🔎/);
   assert.ok(template.indexOf('id="searchBtn"') < template.indexOf('id="profileBtn"'));
@@ -351,7 +353,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   assert.match(template, /Save-day reminder/);
   assert.match(template, /What's new/);
   assert.match(template, /Task deleted/);
-  assert.match(template, /20261221-25/);
+  assert.match(template, /20261221-26/);
 
   assert.match(appScript, /searchAll\(state, query, todayKey\)/);
   assert.match(appScript, /addRecentColor/);
@@ -379,7 +381,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   assert.match(styles, /\.search-line \{[^}]*border-bottom: 2px solid var\(--accent\);[^}]*background: transparent;/s);
   assert.match(styles, /html\[data-theme="dark"\] \{[^}]*--accent: #f5f3ef;[^}]*--accent-soft: #343943;/s);
   assert.doesNotMatch(styles, /#62b98d|accent-color/);
-  assert.match(worker, /tracker-v25/);
+  assert.match(worker, /tracker-v26/);
 });
 
 
@@ -505,6 +507,69 @@ test("google calendar normalization and overlap suggestion", () => {
     "2026-12-21",
     [overlaps[0].key]
   ).length, 0);
+});
+
+test("timed tasks auto-arrange while untimed tasks keep manual slots", () => {
+  const tasks = [
+    { id: "untimed-a", title: "Untimed A" },
+    { id: "cook", title: "Cook", startTime: "10:00", endTime: "11:00" },
+    { id: "untimed-b", title: "Untimed B" },
+    { id: "class", title: "Class", startTime: "07:00", endTime: "09:00" },
+    { id: "same-a", title: "Same A", startTime: "18:30", endTime: "19:00" },
+    { id: "same-b", title: "Same B", startTime: "18:30", endTime: "19:15" }
+  ];
+  assert.deepEqual(
+    arrangeTasksByTime(tasks).map((task) => task.id),
+    ["untimed-a", "class", "untimed-b", "cook", "same-a", "same-b"]
+  );
+  // Dragging the untimed task to the end changes only its manual slot;
+  // timed tasks still fill their slots in start-time order.
+  const dragged = [tasks[1], tasks[3], tasks[4], tasks[5], tasks[2], tasks[0]];
+  assert.deepEqual(
+    arrangeTasksByTime(dragged).map((task) => task.id),
+    ["class", "cook", "same-a", "same-b", "untimed-b", "untimed-a"]
+  );
+  const template = fs.readFileSync(path.join(root, "page-template.js"), "utf8");
+  const appScript = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  assert.doesNotMatch(template + appScript, /drag me/i);
+  assert.match(appScript, /function setPageTasks\(page, tasks\) \{\s*const arranged = arrangeTasksSafe\(tasks\);/);
+  assert.match(appScript, /setPageTasks\(activePage, window\.Routine\.reorderByIds\(pageTasks\(\), orderedIds\)\)/);
+  assert.match(appScript, /window\.Routine\.moveItem\(pageTasks\(\), item\.id/);
+});
+
+test("task overlap allows 15 minutes and warns with suggestion after that", () => {
+  const allowed = findTaskOverlaps([
+    { id: "class", title: "Class", startTime: "07:00", endTime: "09:00" },
+    { id: "cook", title: "Cook", startTime: "08:45", endTime: "10:00" }
+  ], "today", []);
+  assert.equal(allowed.length, 0);
+
+  const tasks = [
+    { id: "class", title: "Class", startTime: "07:00", endTime: "09:00" },
+    { id: "cook", title: "Cook", startTime: "08:30", endTime: "09:30" },
+    { id: "clean", title: "Clean", startTime: "09:00", endTime: "09:45" }
+  ];
+  const overlaps = findTaskOverlaps(tasks, "study", []);
+  assert.equal(overlaps.length, 1);
+  assert.equal(overlaps[0].page, "study");
+  assert.equal(overlaps[0].overlapMinutes, 30);
+  assert.equal(overlaps[0].taskId, "cook");
+  assert.equal(overlaps[0].suggestedStartTime, "09:45");
+  assert.equal(overlaps[0].suggestedEndTime, "10:45");
+  assert.equal(findTaskOverlaps(tasks, "study", [overlaps[0].key]).length, 0);
+  // A dismissal is page-specific and time-specific.
+  assert.equal(findTaskOverlaps(tasks, "outingPlan", [overlaps[0].key]).length, 1);
+  assert.deepEqual(normalizeSettings({ taskOverlapDismissals: [overlaps[0].key, overlaps[0].key] }).taskOverlapDismissals, [overlaps[0].key]);
+
+  const template = fs.readFileSync(path.join(root, "page-template.js"), "utf8");
+  const appScript = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  const styles = fs.readFileSync(path.join(root, "styles.css"), "utf8");
+  assert.match(template, /id="taskOverlapList" class="overlap-list task-overlap-list" hidden/);
+  assert.match(appScript, /function renderTaskOverlaps\(\)/);
+  assert.match(appScript, /findTaskOverlaps\(pageTasks\(\), activePage, dismissals\)/);
+  assert.match(appScript, /Move task to \$\{window\.Routine\.formatClockTime\(overlap\.suggestedStartTime\)\}/);
+  assert.match(appScript, /keepBtn\.textContent = "Keep both";/);
+  assert.match(styles, /\.task-overlap-list \{ margin-top: \.875rem; \}/);
 });
 
 test("required updates UI: reminder switch, emoji picker, calendar, backup", () => {
@@ -636,7 +701,7 @@ test("landing page, settings sections, calendar auto-refresh, shared version his
   assert.deepEqual(WHATS_NEW, VERSION_HISTORY[0].changes);
   assert.deepEqual(
     VERSION_HISTORY.slice(0, 4).map((entry) => entry.version),
-    ["20261221-25", "20261221-24", "20261221-23", "20261221-22"]
+    ["20261221-26", "20261221-25", "20261221-24", "20261221-23"]
   );
   assert.ok(VERSION_HISTORY.length >= 6);
   assert.match(appScript, /VERSION_HISTORY\[0\]\.changes/);
@@ -657,7 +722,7 @@ test("landing page, settings sections, calendar auto-refresh, shared version his
   assert.match(template, /Chrome Apps/);
   assert.match(template, /id="openAppGuidance"/);
   assert.match(template, /id="landingVersionHistory"/);
-  assert.match(template, /Latest version <strong>20261221-25<\/strong>/);
+  assert.match(template, /Latest version <strong>20261221-26<\/strong>/);
   assert.match(styles, /html\[data-surface="landing"\] #trackerApp/);
   assert.match(styles, /html\[data-surface="app"\] #landingPage/);
   // Landing never renders/persists the personal app
@@ -877,7 +942,7 @@ test("installed app auto update check: open/return/online, no periodic timer, ma
   assert.match(appScript, /if \(updateInitAttached\) return;/);
   assert.match(appScript, /worker\.postMessage\(\{ type: "GET_VERSION" \}, \[channel\.port2\]\)/);
   assert.match(appScript, /if \(version && version === window\.Routine\.APP_VERSION\) return null;/);
-  assert.match(worker, /const APP_VERSION = "20261221-25";/);
+  assert.match(worker, /const APP_VERSION = "20261221-26";/);
   assert.match(worker, /event\.data\.type === "GET_VERSION"[\s\S]*version: APP_VERSION/);
   assert.ok((appScript.match(/maybeShowUpdatePopup\(\);/g) || []).length >= 8);
 
@@ -913,8 +978,8 @@ test("installed app auto update check: open/return/online, no periodic timer, ma
   assert.match(appScript, /if \(refreshingForUpdate\) return;\s*refreshingForUpdate = true;\s*window\.location\.reload\(\)/);
 
   // Worker: versioned shell fetched fresh, network-first, claim in activate
-  assert.match(worker, /tracker-v25/);
-  assert.match(worker, /app\.js\?v=20261221-25/);
+  assert.match(worker, /tracker-v26/);
+  assert.match(worker, /app\.js\?v=20261221-26/);
   assert.match(worker, /new Request\(url, \{ cache: "reload" \}\)/);
   assert.match(worker, /fetch\(event\.request, \{ cache: "reload" \}\)/);
   assert.match(worker, /\.then\(\(\) => self\.clients\.claim\(\)\)/);
@@ -950,7 +1015,7 @@ test("Outing plan rename and disabled Budget connector", () => {
   assert.match(appScript, /budgetAppBtn\.hidden = activePage !== "outingPlan"/);
   assert.match(appScript, /value\.lifeTasks/);
   assert.match(appScript, /value\.current\?\.lifeDoneIds/);
-  assert.match(appScript, /outingPlanTasks: outingPlanPage\.tasks/);
+  assert.match(appScript, /outingPlanTasks: arrangeTasksSafe\(outingPlanPage\.tasks\)/);
   assert.doesNotMatch(template + appScript, /🛒 Life|Add a life item|No life items/);
   assert.match(styles, /\.budget-app-btn:disabled \{ opacity: \.55; cursor: not-allowed;/);
 });

@@ -91,6 +91,7 @@ const googleCalendarChoices = document.querySelector("#googleCalendarChoices");
 const scheduleSection = document.querySelector("#scheduleSection");
 const scheduleList = document.querySelector("#scheduleList");
 const overlapList = document.querySelector("#overlapList");
+const taskOverlapList = document.querySelector("#taskOverlapList");
 const reminderStatus = document.querySelector("#reminderStatus");
 const whatsNewOverlay = document.querySelector("#whatsNewOverlay");
 const whatsNewList = document.querySelector("#whatsNewList");
@@ -410,7 +411,7 @@ function initialState() {
   })();
   return {
     version: 5,
-    tasks: oldItems.map((task) => normalizeTask(task)),
+    tasks: arrangeTasksSafe(oldItems.map((task) => normalizeTask(task))),
     studyTasks: [],
     outingPlanTasks: [],
     current: { date: todayKey, doneIds: oldDone, studyDoneIds: [], outingPlanDoneIds: [], dailyNote: "" },
@@ -444,9 +445,9 @@ function normalizeState(value, options = {}) {
   if (options.markWhatsNewSeen) settings.whatsNewSeenVersion = window.Routine.APP_VERSION;
   return {
     version: 5,
-    tasks: todayPage.tasks,
-    studyTasks: studyPage.tasks,
-    outingPlanTasks: outingPlanPage.tasks,
+    tasks: arrangeTasksSafe(todayPage.tasks),
+    studyTasks: arrangeTasksSafe(studyPage.tasks),
+    outingPlanTasks: arrangeTasksSafe(outingPlanPage.tasks),
     current: {
       date: todayKey,
       doneIds: todayPage.doneIds,
@@ -465,6 +466,13 @@ function normalizeState(value, options = {}) {
 
 let state = normalizeState(loadJson("tracker-state-v5", loadJson("tracker-state-v4", loadJson("tracker-state-v3", loadJson("tracker-state-v2", null)))));
 
+function arrangeTasksSafe(tasks) {
+  if (window.Routine && typeof window.Routine.arrangeTasksByTime === "function") {
+    try { return window.Routine.arrangeTasksByTime(tasks); } catch {}
+  }
+  return Array.isArray(tasks) ? [...tasks] : [];
+}
+
 function pageTasks(page = activePage) {
   if (page === "study") return state.studyTasks;
   if (page === "outingPlan") return state.outingPlanTasks;
@@ -472,9 +480,10 @@ function pageTasks(page = activePage) {
 }
 
 function setPageTasks(page, tasks) {
-  if (page === "study") state.studyTasks = tasks;
-  else if (page === "outingPlan") state.outingPlanTasks = tasks;
-  else state.tasks = tasks;
+  const arranged = arrangeTasksSafe(tasks);
+  if (page === "study") state.studyTasks = arranged;
+  else if (page === "outingPlan") state.outingPlanTasks = arranged;
+  else state.tasks = arranged;
 }
 
 function pageDoneIds(page = activePage) {
@@ -2374,6 +2383,7 @@ function renderSchedule() {
         task.startTime = overlap.suggestedStartTime;
         task.endTime = overlap.suggestedEndTime;
         task.time = window.Routine.formatTimeRange(task.startTime, task.endTime);
+        setPageTasks("today", state.tasks);
         persist();
         render();
       });
@@ -2391,6 +2401,59 @@ function renderSchedule() {
     actions.appendChild(keepBtn);
     warning.append(text, actions);
     overlapList.appendChild(warning);
+  });
+}
+
+function renderTaskOverlaps() {
+  if (!taskOverlapList) return;
+  taskOverlapList.innerHTML = "";
+  if (activePage === "summary" || !window.Routine || typeof window.Routine.findTaskOverlaps !== "function") {
+    taskOverlapList.hidden = true;
+    return;
+  }
+  const dismissals = Array.isArray(state.settings.taskOverlapDismissals)
+    ? state.settings.taskOverlapDismissals
+    : [];
+  const overlaps = window.Routine.findTaskOverlaps(pageTasks(), activePage, dismissals);
+  taskOverlapList.hidden = overlaps.length === 0;
+  overlaps.forEach((overlap) => {
+    const warning = document.createElement("div");
+    warning.className = "overlap-warning task-overlap-warning";
+    const text = document.createElement("p");
+    const suggestion = overlap.suggestedStartTime
+      ? ` Suggested: move ${overlap.taskTitle} to ${window.Routine.formatTimeRange(overlap.suggestedStartTime, overlap.suggestedEndTime)}.`
+      : " No free time found today.";
+    text.textContent = `⚠️ Time overlap: ${overlap.otherTaskTitle} (${window.Routine.formatTimeRange(overlap.otherTaskStartTime, overlap.otherTaskEndTime)}) overlaps ${overlap.taskTitle} (${window.Routine.formatTimeRange(overlap.taskStartTime, overlap.taskEndTime)}) by ${overlap.overlapMinutes} minutes.${suggestion}`;
+    const actions = document.createElement("div");
+    actions.className = "button-row";
+    if (overlap.suggestedStartTime) {
+      const moveBtn = document.createElement("button");
+      moveBtn.type = "button";
+      moveBtn.textContent = `Move task to ${window.Routine.formatClockTime(overlap.suggestedStartTime)}`;
+      moveBtn.addEventListener("click", () => {
+        const task = pageTasks().find((candidate) => candidate.id === overlap.taskId);
+        if (!task) return;
+        task.startTime = overlap.suggestedStartTime;
+        task.endTime = overlap.suggestedEndTime;
+        task.time = window.Routine.formatTimeRange(task.startTime, task.endTime);
+        setPageTasks(activePage, pageTasks());
+        persist();
+        render();
+      });
+      actions.appendChild(moveBtn);
+    }
+    const keepBtn = document.createElement("button");
+    keepBtn.type = "button";
+    keepBtn.className = "secondary";
+    keepBtn.textContent = "Keep both";
+    keepBtn.addEventListener("click", () => {
+      state.settings.taskOverlapDismissals = [...new Set([...dismissals, overlap.key])].slice(-200);
+      persist();
+      render();
+    });
+    actions.appendChild(keepBtn);
+    warning.append(text, actions);
+    taskOverlapList.appendChild(warning);
   });
 }
 
@@ -2873,6 +2936,7 @@ function renderTask(item) {
       item.keepForNextDay = keepControl.getValue();
       item.oneDayDate = item.keepForNextDay ? "" : todayKey;
       editingId = null;
+      setPageTasks(activePage, pageTasks());
       persist();
       render();
     });
@@ -2949,6 +3013,7 @@ function render() {
   saveDayBtn.hidden = false;
   if (budgetAppBtn) budgetAppBtn.hidden = activePage !== "outingPlan";
   renderSchedule();
+  renderTaskOverlaps();
   renderFilters();
 
   const visibleTasks = window.Routine.filterTasks(pageTasks(), pageDoneIds(), activeFilter);
@@ -3106,6 +3171,7 @@ addForm.addEventListener("submit", (event) => {
     keepForNextDay,
     oneDayDate: keepForNextDay ? "" : todayKey
   }));
+  setPageTasks(activePage, pageTasks());
   addForm.reset();
   ["#newStartTime", "#newEndTime"].forEach((selector) => updateClockButton(document.querySelector(selector)));
   const keepInput = document.querySelector("#newKeepForNextDay");

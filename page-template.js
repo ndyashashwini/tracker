@@ -1,4 +1,4 @@
-function renderPage({ assetBase = "./", assetVersion = "20261221-25", footer = "" } = {}) {
+function renderPage({ assetBase = "./", assetVersion = "20261221-26", footer = "" } = {}) {
   const asset = (file) => `${assetBase}${file}?v=${assetVersion}`;
   return `<!DOCTYPE html>
 <html lang="en" data-theme="light" data-app-version="${assetVersion}">
@@ -61,7 +61,7 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-25", footer = "
         <li>Follow your morning class, cooking before 11, practice, workout, evening discussion, and dinner routine.</li>
         <li>Keep study and outing plan tasks separate, with symbols, filters, due dates, and common search.</li>
         <li>Save each day and watch Summary, streak, consistency, and weekly improvement grow.</li>
-        <li>See Google Calendar calls beside your tasks and decide what to do if times overlap.</li>
+        <li>Timed tasks arrange by start time, tasks without time keep your drag place, and overlap over 15 minutes warns with Move / Keep both.</li>
         <li>Keep data in your chosen TrackerData folder, with backup, export, and restore.</li>
       </ul>
     </section>
@@ -76,7 +76,7 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-25", footer = "
 
     <section class="landing-card" aria-labelledby="landingVersionsTitle">
       <h2 id="landingVersionsTitle">Version history</h2>
-      <p class="muted">Latest version <strong>20261221-25</strong>. Tap a version to open or close what changed.</p>
+      <p class="muted">Latest version <strong>20261221-26</strong>. Tap a version to open or close what changed.</p>
       <div id="landingVersionHistory" class="version-history"></div>
     </section>
   </main>
@@ -148,6 +148,7 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-25", footer = "
         <div id="scheduleList" class="schedule-list"></div>
         <div id="overlapList" class="overlap-list"></div>
       </section>
+      <div id="taskOverlapList" class="overlap-list task-overlap-list" hidden></div>
       <div id="filterBar" class="filter-bar" aria-label="Task filters"></div>
       <ul id="checklist" class="checklist"></ul>
       <p id="emptyTasks" class="muted empty-tasks" hidden></p>
@@ -368,7 +369,7 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-25", footer = "
         <p id="updateStatus" class="update-status" role="status">Checking for updates…</p>
         <p id="updateLastChecked" class="muted settings-note"></p>
         <p class="muted settings-note">Tracker also checks automatically when the app opens, when you return to it, and when you are back online. It does not keep checking periodically.</p>
-        <p class="muted settings-note">Tracker version <span id="appVersion">20261221-25</span></p>
+        <p class="muted settings-note">Tracker version <span id="appVersion">20261221-26</span></p>
         <h4 class="settings-subheading">Version history</h4>
         <div id="settingsVersionHistory" class="version-history version-history-compact"></div>
       </div>
