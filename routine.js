@@ -15,10 +15,28 @@
     { id: "shopping", icon: "🛒", label: "Shopping" }
   ];
 
-  const APP_VERSION = "20261221-14";
+  const APP_VERSION = "20261221-16";
   // One shared list: the website landing page and the in-app What's new
   // both read VERSION_HISTORY, so they can never disagree.
   const VERSION_HISTORY = [
+    {
+      version: "20261221-16",
+      title: "Clock time picker",
+      changes: [
+        "Choose task and reminder times on a clock face, with AM/PM on the side",
+        "Minute choices 00, 15, 30, 45 plus a custom minute",
+        "Fixed-size scrolling Settings popup and version dropdown included"
+      ]
+    },
+    {
+      version: "20261221-15",
+      title: "Fixed popup + version dropdown",
+      changes: [
+        "Profile/Settings popup keeps the same size across every section",
+        "Long Settings sections scroll inside the popup",
+        "Version history opens and closes the same on the website and in the app"
+      ]
+    },
     {
       version: "20261221-14",
       title: "Landing page + organised settings",

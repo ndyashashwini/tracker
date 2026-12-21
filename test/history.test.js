@@ -254,7 +254,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   const styles = fs.readFileSync(path.join(root, "styles.css"), "utf8");
   const worker = fs.readFileSync(path.join(root, "service-worker.js"), "utf8");
 
-  assert.equal(APP_VERSION, "20261221-14");
+  assert.equal(APP_VERSION, "20261221-16");
   assert.ok(WHATS_NEW.length >= 3);
   assert.match(template, /id="searchBtn"[^>]*>🔎/);
   assert.ok(template.indexOf('id="searchBtn"') < template.indexOf('id="profileBtn"'));
@@ -272,7 +272,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   assert.match(template, /Save-day reminder/);
   assert.match(template, /What's new/);
   assert.match(template, /Task deleted/);
-  assert.match(template, /20261221-14/);
+  assert.match(template, /20261221-16/);
 
   assert.match(appScript, /searchAll\(state, query, todayKey\)/);
   assert.match(appScript, /addRecentColor/);
@@ -288,7 +288,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   assert.match(appScript, /shouldShowReminder/);
   assert.match(appScript, /Notification\.requestPermission/);
   assert.match(appScript, /whatsNewSeenVersion/);
-  assert.match(appScript, /service-worker\.js\?v=20261221-14/);
+  assert.match(appScript, /service-worker\.js\?v=20261221-16/);
   assert.doesNotMatch(appScript, /APP_COLORS|color\.light|color\.dark/);
 
   assert.match(styles, /\.profile-btn \{[^}]*width: 52px;[^}]*min-width: 52px;[^}]*max-width: 52px;[^}]*height: 52px;[^}]*flex: 0 0 52px;/s);
@@ -299,7 +299,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   assert.match(styles, /\.search-line \{[^}]*border-bottom: 2px solid var\(--accent\);[^}]*background: transparent;/s);
   assert.match(styles, /html\[data-theme="dark"\] \{[^}]*--accent: #f5f3ef;[^}]*--accent-soft: #343943;/s);
   assert.doesNotMatch(styles, /#62b98d|accent-color/);
-  assert.match(worker, /tracker-v14/);
+  assert.match(worker, /tracker-v16/);
 });
 
 
@@ -423,6 +423,7 @@ test("google calendar normalization and overlap suggestion", () => {
 test("required updates UI: reminder switch, emoji picker, calendar, backup", () => {
   const template = fs.readFileSync(path.join(root, "page-template.js"), "utf8");
   const appScript = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  const styles = fs.readFileSync(path.join(root, "styles.css"), "utf8");
   const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
 
   assert.match(template, /Remind me to save the day<\/span>\s*<span id="reminderBell"[^>]*>🔕<\/span>\s*<label class="small-switch">/);
@@ -437,8 +438,27 @@ test("required updates UI: reminder switch, emoji picker, calendar, backup", () 
   assert.match(appScript, /addRecentEmoji/);
   assert.match(template, />Use emoji</);
 
-  assert.match(template, /id="newStartTime" type="time"/);
-  assert.match(template, /id="newEndTime" type="time"/);
+  assert.match(template, /id="newStartTime" type="hidden"/);
+  assert.match(template, /id="newEndTime" type="hidden"/);
+  assert.doesNotMatch(template, /type="time"/);
+  assert.doesNotMatch(appScript, /type = "time"/);
+  assert.match(template, /data-clock-target="newStartTime"/);
+  assert.match(template, /data-clock-target="newEndTime"/);
+  assert.match(template, /data-clock-target="reminderTimeInput"/);
+  assert.match(template, /id="clockPickerOverlay"/);
+  assert.equal((template.match(/data-clock-hour=/g) || []).length, 12);
+  assert.match(template, /data-clock-period="AM"/);
+  assert.match(template, /data-clock-period="PM"/);
+  for (const minute of [0, 15, 30, 45]) assert.match(template, new RegExp(`data-clock-minute="${minute}"`));
+  assert.match(template, /id="clockMinuteInput" type="number" min="0" max="59"/);
+  assert.match(template, /id="clockClearBtn"/);
+  assert.match(template, /id="clockCancelBtn"/);
+  assert.match(template, /id="clockDoneBtn"/);
+  assert.match(appScript, /openClockPicker/);
+  assert.match(appScript, /bindClockButton\(button, input, labelText, true\)/);
+  assert.match(appScript, /ArrowRight/);
+  assert.match(styles, /\.clock-face/);
+  assert.match(styles, /\.clock-period/);
   assert.match(appScript, /validateTaskTimes/);
 
   assert.match(template, /Google Calendar/);
@@ -470,7 +490,7 @@ test("landing page, settings sections, calendar auto-refresh, shared version his
   assert.deepEqual(WHATS_NEW, VERSION_HISTORY[0].changes);
   assert.deepEqual(
     VERSION_HISTORY.slice(0, 4).map((entry) => entry.version),
-    ["20261221-14", "20261221-13", "20261221-12", "20261221-11"]
+    ["20261221-16", "20261221-15", "20261221-14", "20261221-13"]
   );
   assert.ok(VERSION_HISTORY.length >= 6);
   assert.match(appScript, /VERSION_HISTORY\[0\]\.changes/);
@@ -491,7 +511,7 @@ test("landing page, settings sections, calendar auto-refresh, shared version his
   assert.match(template, /Chrome Apps/);
   assert.match(template, /id="openAppGuidance"/);
   assert.match(template, /id="landingVersionHistory"/);
-  assert.match(template, /Latest version <strong>20261221-14<\/strong>/);
+  assert.match(template, /Latest version <strong>20261221-16<\/strong>/);
   assert.match(styles, /html\[data-surface="landing"\] #trackerApp/);
   assert.match(styles, /html\[data-surface="app"\] #landingPage/);
   // Landing never renders/persists the personal app
@@ -506,8 +526,28 @@ test("landing page, settings sections, calendar auto-refresh, shared version his
     assert.match(template, new RegExp(`data-settings-panel="${section}"`));
   }
   assert.match(appScript, /function showSettingsSection\(sectionId\)/);
-  assert.match(styles, /\.settings-layout \{ display: grid; grid-template-columns: 196px/);
+  assert.match(styles, /\.settings-layout \{[\s\S]*?display: grid; grid-template-columns: 196px/);
   assert.match(styles, /\.settings-panel-section\[hidden\] \{ display: none; \}/);
+
+  // Fixed-size Settings popup: header stable, section content scrolls inside
+  assert.match(template, /class="settings-panel settings-popup"/);
+  assert.match(styles, /#settingsOverlay \{ overflow: hidden; \}/);
+  assert.match(styles, /#settingsOverlay \.settings-popup \{[\s\S]*?width: min\(860px, 100%\);[\s\S]*?height: min\(760px, calc\(100dvh - 32px\)\);[\s\S]*?display: flex;[\s\S]*?overflow: hidden;/);
+  assert.match(styles, /#settingsOverlay \.settings-header \{ flex: 0 0 auto; \}/);
+  assert.match(styles, /\.settings-layout \{[\s\S]*?flex: 1 1 auto; min-height: 0;/);
+  assert.match(styles, /\.settings-panels \{[\s\S]*?min-height: 0; overflow-y: auto;/);
+  assert.match(styles, /@media \(max-width: 720px\)[\s\S]*?#settingsOverlay \.settings-popup \{[\s\S]*?height: calc\(100dvh - 20px\);/);
+
+  // Version dropdown/accordion is identical on landing + app, latest open
+  assert.match(appScript, /toggle\.className = "version-toggle"/);
+  assert.match(appScript, /const isOpen = index === 0;/);
+  assert.match(appScript, /toggle\.setAttribute\("aria-expanded", String\(isOpen\)\)/);
+  assert.match(appScript, /toggle\.setAttribute\("aria-controls", panelId\)/);
+  assert.match(appScript, /panel\.hidden = !isOpen;/);
+  assert.match(appScript, /toggle\.addEventListener\("click"/);
+  assert.match(appScript, /panel\.hidden = !nextOpen;/);
+  assert.match(styles, /\.version-panel\[hidden\] \{ display: none; \}/);
+  assert.match(styles, /\.version-toggle\[aria-expanded="false"\] \.version-chevron/);
 
   // Calendar auto-refresh: only Manual / On app open / Every hour
   assert.deepEqual(GOOGLE_AUTO_REFRESH_OPTIONS.map((option) => option.id), ["manual", "open", "hourly"]);

@@ -95,10 +95,158 @@ const pageTabs = [...document.querySelectorAll(".page-tab")];
 if (!window.Routine || typeof window.Routine.localDateKey !== "function") {
   if (!sessionStorage.getItem("tracker-cache-retry")) {
     sessionStorage.setItem("tracker-cache-retry", "true");
-    window.location.replace("./?refresh=14");
+    window.location.replace("./?refresh=16");
   }
   throw new Error("Tracker files are updating. Please refresh once.");
 }
+
+
+// Clock time picker: stored values stay HH:MM in hidden inputs, so task
+// validation, reminder behaviour, and saved data are unchanged.
+const clockPickerOverlay = document.querySelector("#clockPickerOverlay");
+const clockPickerTitle = document.querySelector("#clockPickerTitle");
+const clockPickerValue = document.querySelector("#clockPickerValue");
+const clockHand = document.querySelector("#clockHand");
+const clockMinuteInput = document.querySelector("#clockMinuteInput");
+const clockClearBtn = document.querySelector("#clockClearBtn");
+const clockCancelBtn = document.querySelector("#clockCancelBtn");
+const clockDoneBtn = document.querySelector("#clockDoneBtn");
+let clockPickerState = null;
+
+function clockButtonLabel(value) {
+  return value && window.Routine.isClockTime(value)
+    ? `🕘 ${window.Routine.formatClockTime(value)}`
+    : "🕘 Choose time";
+}
+function updateClockButton(input) {
+  if (input?._clockButton) input._clockButton.textContent = clockButtonLabel(input.value);
+}
+function bindClockButton(button, input, label, allowClear = true) {
+  input._clockButton = button;
+  button.setAttribute("aria-label", `${label}: ${input.value ? window.Routine.formatClockTime(input.value) : "not set"}. Open clock picker`);
+  updateClockButton(input);
+  button.addEventListener("click", () => openClockPicker(input, label, allowClear, button));
+}
+function renderClockPicker() {
+  if (!clockPickerState) return;
+  const { hour12, minute, period } = clockPickerState;
+  clockPickerValue.textContent = `${hour12}:${String(minute).padStart(2, "0")} ${period}`;
+  clockHand.style.transform = `rotate(${hour12 % 12 * 30 + minute * 0.5 - 90}deg)`;
+  document.querySelectorAll("[data-clock-hour]").forEach((button) => {
+    const selected = Number(button.dataset.clockHour) === hour12;
+    button.classList.toggle("is-selected", selected);
+    button.setAttribute("aria-pressed", String(selected));
+  });
+  document.querySelectorAll("[data-clock-period]").forEach((button) => {
+    const selected = button.dataset.clockPeriod === period;
+    button.classList.toggle("is-selected", selected);
+    button.setAttribute("aria-pressed", String(selected));
+  });
+  document.querySelectorAll("[data-clock-minute]").forEach((button) => {
+    const selected = Number(button.dataset.clockMinute) === minute;
+    button.classList.toggle("is-selected", selected);
+    button.setAttribute("aria-pressed", String(selected));
+  });
+  if (document.activeElement !== clockMinuteInput) clockMinuteInput.value = minute;
+  clockClearBtn.hidden = !clockPickerState.allowClear;
+}
+function openClockPicker(input, label, allowClear, returnFocus) {
+  const fallback = /end/i.test(label) ? "10:00" : /reminder/i.test(label) ? "21:30" : "09:00";
+  const value = window.Routine.isClockTime(input.value) ? input.value : fallback;
+  const [hour24, minute] = value.split(":").map(Number);
+  clockPickerState = {
+    input, label, allowClear, returnFocus,
+    hour12: hour24 % 12 || 12,
+    minute,
+    period: hour24 >= 12 ? "PM" : "AM"
+  };
+  clockPickerTitle.textContent = label;
+  clockPickerOverlay.hidden = false;
+  renderClockPicker();
+  document.querySelector(`[data-clock-hour="${clockPickerState.hour12}"]`)?.focus();
+}
+function closeClockPicker() {
+  const returnFocus = clockPickerState?.returnFocus;
+  clockPickerOverlay.hidden = true;
+  clockPickerState = null;
+  returnFocus?.focus();
+}
+function setClockInputValue(value) {
+  const { input, label } = clockPickerState;
+  input.value = value;
+  updateClockButton(input);
+  input._clockButton?.setAttribute("aria-label", `${label}: ${value ? window.Routine.formatClockTime(value) : "not set"}. Open clock picker`);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+}
+document.querySelectorAll("[data-clock-target]").forEach((button) => {
+  const input = document.getElementById(button.dataset.clockTarget);
+  if (input) bindClockButton(button, input, button.dataset.clockLabel || "Choose time", button.dataset.clockClear !== "false");
+});
+document.querySelectorAll("[data-clock-hour]").forEach((button) => {
+  button.addEventListener("click", () => {
+    if (!clockPickerState) return;
+    clockPickerState.hour12 = Number(button.dataset.clockHour);
+    renderClockPicker();
+  });
+  button.addEventListener("keydown", (event) => {
+    if (!["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"].includes(event.key)) return;
+    event.preventDefault();
+    const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : -1;
+    const next = ((Number(button.dataset.clockHour) - 1 + step + 12) % 12) + 1;
+    clockPickerState.hour12 = next;
+    renderClockPicker();
+    document.querySelector(`[data-clock-hour="${next}"]`)?.focus();
+  });
+});
+document.querySelectorAll("[data-clock-period]").forEach((button) => {
+  button.addEventListener("click", () => {
+    if (!clockPickerState) return;
+    clockPickerState.period = button.dataset.clockPeriod;
+    renderClockPicker();
+  });
+});
+document.querySelectorAll("[data-clock-minute]").forEach((button) => {
+  button.addEventListener("click", () => {
+    if (!clockPickerState) return;
+    clockPickerState.minute = Number(button.dataset.clockMinute);
+    renderClockPicker();
+  });
+});
+clockMinuteInput?.addEventListener("input", () => {
+  if (!clockPickerState) return;
+  const minute = Math.max(0, Math.min(59, Number(clockMinuteInput.value) || 0));
+  clockPickerState.minute = minute;
+  renderClockPicker();
+});
+clockMinuteInput?.addEventListener("change", () => {
+  if (clockPickerState) clockMinuteInput.value = clockPickerState.minute;
+});
+clockDoneBtn?.addEventListener("click", () => {
+  if (!clockPickerState) return;
+  const { hour12, minute, period } = clockPickerState;
+  const hour24 = period === "AM" ? hour12 % 12 : (hour12 % 12) + 12;
+  setClockInputValue(`${String(hour24).padStart(2, "0")}:${String(minute).padStart(2, "0")}`);
+  closeClockPicker();
+});
+clockClearBtn?.addEventListener("click", () => {
+  if (!clockPickerState?.allowClear) return;
+  setClockInputValue("");
+  closeClockPicker();
+});
+clockCancelBtn?.addEventListener("click", closeClockPicker);
+clockPickerOverlay?.addEventListener("click", (event) => {
+  if (event.target === clockPickerOverlay) closeClockPicker();
+});
+clockPickerOverlay?.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") { event.preventDefault(); closeClockPicker(); return; }
+  if (event.key !== "Tab") return;
+  const focusable = [...clockPickerOverlay.querySelectorAll("button:not([hidden]), input")].filter((el) => !el.disabled && el.offsetParent !== null);
+  if (!focusable.length) return;
+  const first = focusable[0], last = focusable[focusable.length - 1];
+  if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+  else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+});
 
 const PAGE_CONFIG = {
   today: { title: "Today", addTitle: "Add an item", filters: ["important", "urgent", "time", "deadline", "study", "health", "home"] },
@@ -367,22 +515,47 @@ function autoSaveProfileName() {
 function renderVersionHistory(container) {
   if (!container) return;
   container.innerHTML = "";
+  const containerId = container.id || "versionHistory";
   window.Routine.VERSION_HISTORY.forEach((entry, index) => {
     const article = document.createElement("article");
     article.className = "version-entry";
     const heading = document.createElement("h4");
-    heading.textContent = index === 0
+    const toggle = document.createElement("button");
+    const panelId = `${containerId}-panel-${index}`;
+    const isOpen = index === 0;
+    toggle.type = "button";
+    toggle.className = "version-toggle";
+    toggle.setAttribute("aria-expanded", String(isOpen));
+    toggle.setAttribute("aria-controls", panelId);
+    const label = document.createElement("span");
+    label.textContent = index === 0
       ? `${entry.version} · Latest — ${entry.title}`
       : index === 1
         ? `${entry.version} · Previous — ${entry.title}`
         : `${entry.version} — ${entry.title}`;
+    const chevron = document.createElement("span");
+    chevron.className = "version-chevron";
+    chevron.setAttribute("aria-hidden", "true");
+    chevron.textContent = "⌄";
+    toggle.append(label, chevron);
+    heading.appendChild(toggle);
+    const panel = document.createElement("div");
+    panel.id = panelId;
+    panel.className = "version-panel";
+    panel.hidden = !isOpen;
     const list = document.createElement("ul");
     entry.changes.forEach((change) => {
       const item = document.createElement("li");
       item.textContent = change;
       list.appendChild(item);
     });
-    article.append(heading, list);
+    panel.appendChild(list);
+    toggle.addEventListener("click", () => {
+      const nextOpen = toggle.getAttribute("aria-expanded") !== "true";
+      toggle.setAttribute("aria-expanded", String(nextOpen));
+      panel.hidden = !nextOpen;
+    });
+    article.append(heading, panel);
     container.appendChild(article);
   });
 }
@@ -932,7 +1105,7 @@ if ("serviceWorker" in navigator) {
   window.addEventListener("load", async () => {
     try {
       serviceWorkerRegistration = await navigator.serviceWorker.register(
-        "./service-worker.js?v=20261221-14"
+        "./service-worker.js?v=20261221-16"
       );
       if (serviceWorkerRegistration.waiting && navigator.serviceWorker.controller) {
         markUpdateAvailable();
@@ -1067,8 +1240,9 @@ function renderSettingsOptions() {
   }
   if (reminderEnabledInput) reminderEnabledInput.checked = state.settings.reminderEnabled;
   if (reminderBell) reminderBell.textContent = state.settings.reminderEnabled ? "🔔" : "🔕";
-  if (reminderTimeInput && document.activeElement !== reminderTimeInput) {
+  if (reminderTimeInput) {
     reminderTimeInput.value = state.settings.reminderTime;
+    updateClockButton(reminderTimeInput);
   }
   updateNotificationStatus();
   renderGoogleCalendarSettings();
@@ -1881,24 +2055,28 @@ function renderTask(item) {
     timeInput.setAttribute("aria-label", "Task time label");
     const timeFields = document.createElement("div");
     timeFields.className = "time-fields";
-    const startWrap = document.createElement("label");
-    startWrap.className = "time-field";
-    const startLabel = document.createElement("span");
-    startLabel.textContent = "Start time";
-    const startTimeInput = document.createElement("input");
-    startTimeInput.type = "time";
-    startTimeInput.value = item.startTime || "";
-    startTimeInput.setAttribute("aria-label", "Task start time");
-    startWrap.append(startLabel, startTimeInput);
-    const endWrap = document.createElement("label");
-    endWrap.className = "time-field";
-    const endLabel = document.createElement("span");
-    endLabel.textContent = "End time";
-    const endTimeInput = document.createElement("input");
-    endTimeInput.type = "time";
-    endTimeInput.value = item.endTime || "";
-    endTimeInput.setAttribute("aria-label", "Task end time");
-    endWrap.append(endLabel, endTimeInput);
+    const makeClockField = (labelText, value) => {
+      const wrap = document.createElement("div");
+      wrap.className = "time-field";
+      const label = document.createElement("span");
+      label.textContent = labelText;
+      const input = document.createElement("input");
+      input.type = "hidden";
+      input.value = value || "";
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "clock-time-btn";
+      button.setAttribute("aria-haspopup", "dialog");
+      bindClockButton(button, input, labelText, true);
+      wrap.append(label, input, button);
+      return { wrap, input };
+    };
+    const startField = makeClockField("Start time", item.startTime);
+    const endField = makeClockField("End time", item.endTime);
+    const startWrap = startField.wrap;
+    const endWrap = endField.wrap;
+    const startTimeInput = startField.input;
+    const endTimeInput = endField.input;
     timeFields.append(startWrap, endWrap);
     const timeError = document.createElement("p");
     timeError.className = "form-error";
@@ -2215,6 +2393,7 @@ addForm.addEventListener("submit", (event) => {
     oneDayDate: keepForNextDay ? "" : todayKey
   }));
   addForm.reset();
+  ["#newStartTime", "#newEndTime"].forEach((selector) => updateClockButton(document.querySelector(selector)));
   const keepInput = document.querySelector("#newKeepForNextDay");
   if (keepInput) keepInput.checked = true;
   getNewSymbols = buildSymbolPicker(document.querySelector("#newSymbols"));

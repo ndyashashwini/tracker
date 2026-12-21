@@ -1,4 +1,4 @@
-function renderPage({ assetBase = "./", assetVersion = "20261221-14", footer = "" } = {}) {
+function renderPage({ assetBase = "./", assetVersion = "20261221-16", footer = "" } = {}) {
   const asset = (file) => `${assetBase}${file}?v=${assetVersion}`;
   return `<!DOCTYPE html>
 <html lang="en" data-theme="light">
@@ -76,7 +76,7 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-14", footer = "
 
     <section class="landing-card" aria-labelledby="landingVersionsTitle">
       <h2 id="landingVersionsTitle">Version history</h2>
-      <p class="muted">Latest version <strong>20261221-14</strong>. Previous versions and what changed in each version are listed below.</p>
+      <p class="muted">Latest version <strong>20261221-16</strong>. Tap a version to open or close what changed.</p>
       <div id="landingVersionHistory" class="version-history"></div>
     </section>
   </main>
@@ -160,8 +160,8 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-14", footer = "
       <form id="addForm" class="task-form">
         <input id="newTitle" type="text" placeholder="e.g. Read 10 pages" required />
         <input id="newTime" type="text" placeholder="Time label (optional)" />
-        <label class="time-field"><span>Start time</span><input id="newStartTime" type="time" /></label>
-        <label class="time-field"><span>End time</span><input id="newEndTime" type="time" /></label>
+        <div class="time-field"><span>Start time</span><input id="newStartTime" type="hidden" /><button class="clock-time-btn" type="button" data-clock-target="newStartTime" data-clock-label="Task start time" aria-haspopup="dialog">🕘 Choose time</button></div>
+        <div class="time-field"><span>End time</span><input id="newEndTime" type="hidden" /><button class="clock-time-btn" type="button" data-clock-target="newEndTime" data-clock-label="Task end time" aria-haspopup="dialog">🕘 Choose time</button></div>
         <p id="newTimeError" class="form-error" role="alert" hidden></p>
         <textarea id="newDescription" placeholder="Description (optional)" rows="2"></textarea>
         <label id="newDueDateWrap" class="due-date-wrap" hidden>
@@ -203,7 +203,7 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-14", footer = "
   </main>
 
   <div id="settingsOverlay" class="settings-overlay" hidden>
-    <section class="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <section class="settings-panel settings-popup" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
       <div class="settings-header">
         <div class="profile-summary">
           <button id="settingsAvatarBtn" class="settings-avatar-btn" type="button" aria-label="Choose profile emoji or photo" aria-expanded="false"><span id="settingsAvatar" class="settings-avatar">🌸</span></button>
@@ -297,10 +297,11 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-14", footer = "
             <span class="small-switch-track" aria-hidden="true"><span class="small-switch-thumb"></span></span>
           </label>
         </div>
-        <label class="settings-field">
+        <div class="settings-field">
           <span>Reminder time</span>
-          <input id="reminderTimeInput" type="time" value="21:30" />
-        </label>
+          <input id="reminderTimeInput" type="hidden" value="21:30" />
+          <button class="clock-time-btn" type="button" data-clock-target="reminderTimeInput" data-clock-label="Reminder time" data-clock-clear="false" aria-haspopup="dialog">🕘 9:30 PM</button>
+        </div>
         <p id="reminderStatus" class="muted settings-note">Switch ON asks for notification permission if needed. Switch OFF sends no reminder notification. Tracker shows an in-app reminder when it is open; a browser notification may not arrive if Tracker or the browser is closed.</p>
       </div>
 
@@ -349,7 +350,7 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-14", footer = "
         <h3>App &amp; Version</h3>
         <button id="updateAppBtn" class="update-btn" type="button" disabled>Update app</button>
         <p id="updateStatus" class="update-status" role="status">No update available.</p>
-        <p class="muted settings-note">Tracker version <span id="appVersion">20261221-14</span></p>
+        <p class="muted settings-note">Tracker version <span id="appVersion">20261221-16</span></p>
         <h4 class="settings-subheading">Version history</h4>
         <div id="settingsVersionHistory" class="version-history version-history-compact"></div>
       </div>
@@ -397,6 +398,31 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-14", footer = "
       </ol>
       <div class="google-notes-actions">
         <button id="googleNotesOkBtn" type="button">OK</button>
+      </div>
+    </section>
+  </div>
+
+  <div id="clockPickerOverlay" class="settings-overlay clock-picker-overlay" hidden>
+    <section class="settings-panel clock-picker-panel" role="dialog" aria-modal="true" aria-labelledby="clockPickerTitle">
+      <div class="clock-picker-header"><h2 id="clockPickerTitle">Choose time</h2><strong id="clockPickerValue" aria-live="polite"></strong></div>
+      <div class="clock-picker-main">
+        <div class="clock-face" role="group" aria-label="Choose hour"><button class="clock-hour" type="button" data-clock-hour="1" style="--angle:30deg" aria-label="1 o'clock" aria-pressed="false">1</button><button class="clock-hour" type="button" data-clock-hour="2" style="--angle:60deg" aria-label="2 o'clock" aria-pressed="false">2</button><button class="clock-hour" type="button" data-clock-hour="3" style="--angle:90deg" aria-label="3 o'clock" aria-pressed="false">3</button><button class="clock-hour" type="button" data-clock-hour="4" style="--angle:120deg" aria-label="4 o'clock" aria-pressed="false">4</button><button class="clock-hour" type="button" data-clock-hour="5" style="--angle:150deg" aria-label="5 o'clock" aria-pressed="false">5</button><button class="clock-hour" type="button" data-clock-hour="6" style="--angle:180deg" aria-label="6 o'clock" aria-pressed="false">6</button><button class="clock-hour" type="button" data-clock-hour="7" style="--angle:210deg" aria-label="7 o'clock" aria-pressed="false">7</button><button class="clock-hour" type="button" data-clock-hour="8" style="--angle:240deg" aria-label="8 o'clock" aria-pressed="false">8</button><button class="clock-hour" type="button" data-clock-hour="9" style="--angle:270deg" aria-label="9 o'clock" aria-pressed="false">9</button><button class="clock-hour" type="button" data-clock-hour="10" style="--angle:300deg" aria-label="10 o'clock" aria-pressed="false">10</button><button class="clock-hour" type="button" data-clock-hour="11" style="--angle:330deg" aria-label="11 o'clock" aria-pressed="false">11</button><button class="clock-hour" type="button" data-clock-hour="12" style="--angle:0deg" aria-label="12 o'clock" aria-pressed="false">12</button><span class="clock-hand" id="clockHand" aria-hidden="true"></span><span class="clock-center" aria-hidden="true"></span></div>
+        <div class="clock-period" role="group" aria-label="Choose AM or PM">
+          <button type="button" data-clock-period="AM" aria-pressed="false">AM</button>
+          <button type="button" data-clock-period="PM" aria-pressed="false">PM</button>
+        </div>
+      </div>
+      <div class="clock-minutes" role="group" aria-label="Choose minutes">
+        <button type="button" data-clock-minute="0" aria-pressed="false">:00</button>
+        <button type="button" data-clock-minute="15" aria-pressed="false">:15</button>
+        <button type="button" data-clock-minute="30" aria-pressed="false">:30</button>
+        <button type="button" data-clock-minute="45" aria-pressed="false">:45</button>
+        <label class="clock-custom-minute"><span>Custom min</span><input id="clockMinuteInput" type="number" min="0" max="59" step="1" inputmode="numeric" aria-label="Custom minute, 0 to 59" /></label>
+      </div>
+      <div class="clock-picker-actions">
+        <button id="clockClearBtn" class="secondary" type="button">Clear</button>
+        <button id="clockCancelBtn" class="secondary" type="button">Cancel</button>
+        <button id="clockDoneBtn" type="button">Done</button>
       </div>
     </section>
   </div>
