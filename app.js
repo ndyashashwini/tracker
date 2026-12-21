@@ -15,6 +15,19 @@ const installBtn = document.querySelector("#installBtn");
 const installStatus = document.querySelector("#installStatus");
 const profileBtn = document.querySelector("#profileBtn");
 const profileAvatar = document.querySelector("#profileAvatar");
+const searchBtn = document.querySelector("#searchBtn");
+const searchPanel = document.querySelector("#searchPanel");
+const searchInput = document.querySelector("#searchInput");
+const closeSearchBtn = document.querySelector("#closeSearchBtn");
+const searchResults = document.querySelector("#searchResults");
+const lastSavedStatus = document.querySelector("#lastSavedStatus");
+const reminderBanner = document.querySelector("#reminderBanner");
+const reminderSaveBtn = document.querySelector("#reminderSaveBtn");
+const reminderLaterBtn = document.querySelector("#reminderLaterBtn");
+const dailyNoteWrap = document.querySelector("#dailyNoteWrap");
+const dailyNoteInput = document.querySelector("#dailyNoteInput");
+const undoToast = document.querySelector("#undoToast");
+const undoDeleteBtn = document.querySelector("#undoDeleteBtn");
 const storageSetup = document.querySelector("#storageSetup");
 const storageSetupNote = document.querySelector("#storageSetupNote");
 const chooseFolderBtn = document.querySelector("#chooseFolderBtn");
@@ -36,6 +49,18 @@ const profilePhotoInput = document.querySelector("#profilePhotoInput");
 const removePhotoBtn = document.querySelector("#removePhotoBtn");
 const themeSwitch = document.querySelector("#themeSwitch");
 const appColorOptions = document.querySelector("#appColorOptions");
+const customColorInput = document.querySelector("#customColorInput");
+const appColorNote = document.querySelector("#appColorNote");
+const profileNameInput = document.querySelector("#profileNameInput");
+const profileNameDisplay = document.querySelector("#profileNameDisplay");
+const textSizeOptions = document.querySelector("#textSizeOptions");
+const reminderEnabledInput = document.querySelector("#reminderEnabledInput");
+const reminderTimeInput = document.querySelector("#reminderTimeInput");
+const notificationPermissionBtn = document.querySelector("#notificationPermissionBtn");
+const reminderStatus = document.querySelector("#reminderStatus");
+const whatsNewOverlay = document.querySelector("#whatsNewOverlay");
+const whatsNewList = document.querySelector("#whatsNewList");
+const whatsNewGotItBtn = document.querySelector("#whatsNewGotItBtn");
 const headingFontOptions = document.querySelector("#headingFontOptions");
 const bodyFontOptions = document.querySelector("#bodyFontOptions");
 const updateAppBtn = document.querySelector("#updateAppBtn");
@@ -47,7 +72,7 @@ const pageTabs = [...document.querySelectorAll(".page-tab")];
 if (!window.Routine || typeof window.Routine.localDateKey !== "function") {
   if (!sessionStorage.getItem("tracker-cache-retry")) {
     sessionStorage.setItem("tracker-cache-retry", "true");
-    window.location.replace("./?refresh=10");
+    window.location.replace("./?refresh=11");
   }
   throw new Error("Tracker files are updating. Please refresh once.");
 }
@@ -73,6 +98,15 @@ let dataFolderHandle = null;
 let storageMode = "browser";
 let saveTimer = null;
 let writeQueue = Promise.resolve();
+let pendingBackup = false;
+let persistResolvers = [];
+let searchOpen = false;
+let highlightTaskId = "";
+let highlightHistoryDate = "";
+let highlightTimer = null;
+let deletedTaskUndo = null;
+let undoTimer = null;
+let reminderShownForDate = "";
 
 todayEl.textContent = new Date().toLocaleDateString(undefined, {
   weekday: "long",
@@ -89,29 +123,30 @@ function loadJson(key, fallback) {
   }
 }
 
-function normalizeTask(task) {
-  return {
-    id: task.id || `custom-${Date.now()}-${Math.random().toString(16).slice(2)}`,
-    title: task.title || "Untitled task",
-    time: task.time || "",
-    description: task.description || "",
-    symbols: window.Routine.normalizeSymbols(task.symbols)
-  };
+function normalizeTask(task, referenceDate = todayKey) {
+  return window.Routine.normalizeTask(task, referenceDate);
 }
 
 function normalizeSettings(settings = {}) {
-  const colorIds = window.Routine.APP_COLORS.map((color) => color.id);
-  const fontIds = window.Routine.FONTS.map((font) => font.id);
-  return {
-    theme: settings.theme === "dark" ? "dark" : "light",
-    appColor: colorIds.includes(settings.appColor) ? settings.appColor : "green",
-    headingFont: fontIds.includes(settings.headingFont) ? settings.headingFont : "elegant-italic",
-    bodyFont: fontIds.includes(settings.bodyFont) ? settings.bodyFont : "normal",
-    profileEmoji: PROFILE_EMOJIS.includes(settings.profileEmoji) ? settings.profileEmoji : "🌸",
-    profilePhoto: typeof settings.profilePhoto === "string" && settings.profilePhoto.startsWith("data:image/")
-      ? settings.profilePhoto
-      : ""
-  };
+  return window.Routine.normalizeSettings(settings, PROFILE_EMOJIS);
+}
+
+function normalizeDays(days) {
+  if (!days || typeof days !== "object") return {};
+  return Object.fromEntries(Object.entries(days).map(([date, day]) => [date, {
+    ...day,
+    date: day?.date || date,
+    tasks: Array.isArray(day?.tasks) ? day.tasks.map((task) => ({
+      ...normalizeTask(task, day?.date || date),
+      done: task.done === true
+    })) : [],
+    doneIds: Array.isArray(day?.doneIds) ? day.doneIds : [],
+    done: Number(day?.done || 0),
+    total: Number(day?.total || 0),
+    percent: Number(day?.percent || 0),
+    note: typeof day?.note === "string" ? day.note : "",
+    savedAt: day?.savedAt || ""
+  }]));
 }
 
 function initialState() {
@@ -121,46 +156,58 @@ function initialState() {
     try { return localStorage.getItem("tracker-theme"); } catch { return null; }
   })();
   return {
-    version: 3,
-    tasks: oldItems.map(normalizeTask),
+    version: 4,
+    tasks: oldItems.map((task) => normalizeTask(task)),
     studyTasks: [],
     lifeTasks: [],
-    current: { date: todayKey, doneIds: oldDone, studyDoneIds: [], lifeDoneIds: [] },
+    current: { date: todayKey, doneIds: oldDone, studyDoneIds: [], lifeDoneIds: [], dailyNote: "" },
     days: {},
-    settings: normalizeSettings({ theme: oldTheme }),
+    settings: normalizeSettings({ theme: oldTheme, whatsNewSeenVersion: window.Routine.APP_VERSION }),
     updatedAt: new Date().toISOString()
   };
 }
 
-function normalizeState(value) {
+function normalizeState(value, options = {}) {
   const fallback = initialState();
   if (!value || typeof value !== "object") return fallback;
-  const current = value.current && value.current.date === todayKey
-    ? {
-        date: todayKey,
-        doneIds: Array.isArray(value.current.doneIds) ? value.current.doneIds : [],
-        studyDoneIds: Array.isArray(value.current.studyDoneIds) ? value.current.studyDoneIds : [],
-        lifeDoneIds: Array.isArray(value.current.lifeDoneIds) ? value.current.lifeDoneIds : []
-      }
-    : {
-        date: todayKey,
-        doneIds: [],
-        studyDoneIds: Array.isArray(value.current?.studyDoneIds) ? value.current.studyDoneIds : [],
-        lifeDoneIds: Array.isArray(value.current?.lifeDoneIds) ? value.current.lifeDoneIds : []
-      };
+  const previousDate = typeof value.current?.date === "string" ? value.current.date : todayKey;
+  const isRollover = previousDate < todayKey;
+  const sourceTasks = Array.isArray(value.tasks) && value.tasks.length ? value.tasks : fallback.tasks;
+  const sourceStudy = Array.isArray(value.studyTasks) ? value.studyTasks : [];
+  const sourceLife = Array.isArray(value.lifeTasks) ? value.lifeTasks : [];
+  const todayPage = isRollover
+    ? window.Routine.rolloverPage(sourceTasks, value.current?.doneIds, previousDate, todayKey)
+    : { tasks: sourceTasks.map((task) => normalizeTask(task, previousDate)), doneIds: Array.isArray(value.current?.doneIds) ? value.current.doneIds : [] };
+  const studyPage = isRollover
+    ? window.Routine.rolloverPage(sourceStudy, value.current?.studyDoneIds, previousDate, todayKey)
+    : { tasks: sourceStudy.map((task) => normalizeTask(task, previousDate)), doneIds: Array.isArray(value.current?.studyDoneIds) ? value.current.studyDoneIds : [] };
+  const lifePage = isRollover
+    ? window.Routine.rolloverPage(sourceLife, value.current?.lifeDoneIds, previousDate, todayKey)
+    : { tasks: sourceLife.map((task) => normalizeTask(task, previousDate)), doneIds: Array.isArray(value.current?.lifeDoneIds) ? value.current.lifeDoneIds : [] };
+  const days = normalizeDays(value.days);
+  const settings = normalizeSettings(value.settings);
+  if (options.markWhatsNewSeen) settings.whatsNewSeenVersion = window.Routine.APP_VERSION;
   return {
-    version: 3,
-    tasks: Array.isArray(value.tasks) && value.tasks.length ? value.tasks.map(normalizeTask) : fallback.tasks,
-    studyTasks: Array.isArray(value.studyTasks) ? value.studyTasks.map(normalizeTask) : [],
-    lifeTasks: Array.isArray(value.lifeTasks) ? value.lifeTasks.map(normalizeTask) : [],
-    current,
-    days: value.days && typeof value.days === "object" ? value.days : {},
-    settings: normalizeSettings(value.settings),
+    version: 4,
+    tasks: todayPage.tasks,
+    studyTasks: studyPage.tasks,
+    lifeTasks: lifePage.tasks,
+    current: {
+      date: todayKey,
+      doneIds: todayPage.doneIds,
+      studyDoneIds: studyPage.doneIds,
+      lifeDoneIds: lifePage.doneIds,
+      dailyNote: isRollover
+        ? ""
+        : (typeof value.current?.dailyNote === "string" ? value.current.dailyNote : (days[todayKey]?.note || ""))
+    },
+    days,
+    settings,
     updatedAt: value.updatedAt || new Date().toISOString()
   };
 }
 
-let state = normalizeState(loadJson("tracker-state-v3", loadJson("tracker-state-v2", null)));
+let state = normalizeState(loadJson("tracker-state-v4", loadJson("tracker-state-v3", loadJson("tracker-state-v2", null))));
 
 function pageTasks(page = activePage) {
   if (page === "study") return state.studyTasks;
@@ -186,40 +233,62 @@ function setPageDoneIds(page, doneIds) {
   else state.current.doneIds = doneIds;
 }
 
+function formatSaveTime(date = new Date()) {
+  return date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+}
+
 function setStorageStatus(message) {
   if (storageStatus) storageStatus.textContent = message;
   if (historyStorageStatus) historyStorageStatus.textContent = message;
+  if (lastSavedStatus) lastSavedStatus.textContent = message;
 }
 
 function saveToBrowser() {
   try {
-    localStorage.setItem("tracker-state-v3", JSON.stringify(state));
-    localStorage.setItem("tracker-state-v2", JSON.stringify(state));
+    const contents = JSON.stringify(state);
+    localStorage.setItem("tracker-state-v4", contents);
+    localStorage.setItem("tracker-state-v3", contents);
+    localStorage.setItem("tracker-state-v2", contents);
     localStorage.setItem("checklist-items", JSON.stringify(state.tasks));
     localStorage.setItem(`checklist-done-${todayKey}`, JSON.stringify(state.current.doneIds));
     localStorage.setItem("tracker-theme", state.settings.theme);
-  } catch {}
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function applySettings() {
   const settings = state.settings;
-  const color = window.Routine.APP_COLORS.find((item) => item.id === settings.appColor)
-    || window.Routine.APP_COLORS[0];
+  const tokens = window.Routine.readableColorTokens(settings.appColor);
   const headingFont = window.Routine.FONTS.find((item) => item.id === settings.headingFont)
     || window.Routine.FONTS[1];
   const bodyFont = window.Routine.FONTS.find((item) => item.id === settings.bodyFont)
     || window.Routine.FONTS[0];
   const root = document.documentElement;
   root.dataset.theme = settings.theme;
-  root.style.setProperty("--accent", settings.theme === "dark" ? color.dark : color.light);
-  root.style.setProperty("--accent-soft", settings.theme === "dark" ? color.softDark : color.softLight);
+  root.dataset.textSize = settings.textSize;
+  if (settings.theme === "dark") {
+    root.style.setProperty("--accent", "#f5f3ef");
+    root.style.setProperty("--accent-soft", "#343943");
+    root.style.setProperty("--on-accent", "#17191d");
+    root.style.setProperty("--shadow-accent", "rgba(245, 243, 239, .14)");
+  } else {
+    root.style.setProperty("--accent", tokens.accent);
+    root.style.setProperty("--accent-soft", tokens.accentSoft);
+    root.style.setProperty("--on-accent", tokens.onAccent);
+    root.style.setProperty("--shadow-accent", tokens.shadow);
+  }
   root.style.setProperty("--heading-font", headingFont.family);
   root.style.setProperty("--heading-style", headingFont.style);
   root.style.setProperty("--body-font", bodyFont.family);
   root.style.setProperty("--body-style", bodyFont.style);
   const themeMeta = document.querySelector('meta[name="theme-color"]');
-  if (themeMeta) themeMeta.content = settings.theme === "dark" ? "#17191d" : color.light;
+  if (themeMeta) themeMeta.content = settings.theme === "dark" ? "#17191d" : tokens.accent;
   if (themeSwitch) themeSwitch.setAttribute("aria-checked", String(settings.theme === "dark"));
+  if (profileNameDisplay) {
+    profileNameDisplay.textContent = settings.profileName || "Emoji or profile photo";
+  }
   renderAvatar(profileAvatar);
   renderAvatar(settingsAvatar);
   renderSettingsOptions();
@@ -365,25 +434,38 @@ async function writeStateToFolder(makeBackup = false) {
     await pruneBackups(backupsHandle);
   }
   await writeFile(dataFolderHandle, "tracker-data.json", contents);
-  setStorageStatus(`Saved to ${dataFolderHandle.name}/tracker-data.json`);
+  setStorageStatus(`💾 Saved to ${dataFolderHandle.name} · ${formatSaveTime()}`);
 }
 
 function persist(makeBackup = false) {
-  saveToBrowser();
+  const browserSaved = saveToBrowser();
   if (storageMode !== "folder" || !dataFolderHandle) {
-    setStorageStatus("Saved in browser storage. Choose a data folder for safer storage.");
-    return Promise.resolve();
+    setStorageStatus(browserSaved
+      ? `💾 Saved in browser storage · ${formatSaveTime()}`
+      : "⚠ Could not save in browser storage. Export JSON for backup.");
+    return Promise.resolve({ ok: browserSaved, mode: "browser" });
   }
+  pendingBackup = pendingBackup || makeBackup;
+  setStorageStatus(`Saving to ${dataFolderHandle.name}…`);
   clearTimeout(saveTimer);
   return new Promise((resolve) => {
+    persistResolvers.push(resolve);
     saveTimer = setTimeout(() => {
+      const shouldBackup = pendingBackup;
+      const resolvers = persistResolvers;
+      pendingBackup = false;
+      persistResolvers = [];
       writeQueue = writeQueue
-        .then(() => writeStateToFolder(makeBackup))
+        .then(() => writeStateToFolder(shouldBackup))
+        .then(() => ({ ok: true, mode: "folder" }))
         .catch(() => {
-          setStorageStatus("Folder permission needed. Your latest change is saved in browser storage for now.");
+          setStorageStatus(browserSaved
+            ? `⚠ Folder save failed · saved in browser storage · ${formatSaveTime()}`
+            : "⚠ Folder save failed and browser storage is unavailable. Export JSON for backup.");
           showStorageSetup("Tracker could not write to the chosen folder. Please choose or allow the folder again.");
+          return { ok: false, mode: "folder" };
         })
-        .finally(resolve);
+        .then((result) => resolvers.forEach((resolver) => resolver(result)));
     }, 250);
   });
 }
@@ -413,7 +495,7 @@ async function connectFolder(directoryHandle, requestPermission = false) {
     dataFolderHandle = directoryHandle;
     storageMode = "browser";
     showStorageSetup("Folder permission is needed before Tracker can save there.");
-    setStorageStatus("Folder permission needed.");
+    setStorageStatus("⚠ Folder permission needed. Latest data is in browser storage for now.");
     return false;
   }
   dataFolderHandle = directoryHandle;
@@ -432,7 +514,9 @@ async function initStorage() {
   if (!("showDirectoryPicker" in window)) {
     storageMode = "browser";
     showStorageSetup();
-    setStorageStatus("Saved in browser storage. Export JSON regularly for backup.");
+    setStorageStatus(saveToBrowser()
+      ? `💾 Saved in browser storage · ${formatSaveTime()}`
+      : "⚠ Browser storage unavailable. Export JSON regularly for backup.");
     render();
     return;
   }
@@ -446,7 +530,9 @@ async function initStorage() {
   } catch {}
   storageMode = "browser";
   showStorageSetup("Choose a folder once. Tracker will create tracker-data.json and backups automatically.");
-  setStorageStatus("Choose a data folder to keep history safe from browser clearing.");
+  setStorageStatus(saveToBrowser()
+    ? `💾 Saved in browser storage · ${formatSaveTime()} · choose a folder for safer storage`
+    : "⚠ Browser storage unavailable. Choose a data folder to keep history safe.");
   render();
 }
 
@@ -467,8 +553,9 @@ if (useBrowserStorageBtn) {
   useBrowserStorageBtn.addEventListener("click", () => {
     storageMode = "browser";
     hideStorageSetup();
-    saveToBrowser();
-    setStorageStatus("Saved in browser storage. Export JSON regularly for backup.");
+    setStorageStatus(saveToBrowser()
+      ? `💾 Saved in browser storage · ${formatSaveTime()}`
+      : "⚠ Browser storage unavailable. Export JSON regularly for backup.");
   });
 }
 
@@ -505,7 +592,7 @@ if ("serviceWorker" in navigator) {
   window.addEventListener("load", async () => {
     try {
       serviceWorkerRegistration = await navigator.serviceWorker.register(
-        "./service-worker.js?v=20261221-10"
+        "./service-worker.js?v=20261221-11"
       );
       if (serviceWorkerRegistration.waiting && navigator.serviceWorker.controller) {
         markUpdateAvailable();
@@ -572,23 +659,62 @@ function renderSettingsOptions() {
     emojiOptions.appendChild(button);
   });
 
+  const isDark = state.settings.theme === "dark";
   appColorOptions.innerHTML = "";
-  window.Routine.APP_COLORS.forEach((color) => {
+  state.settings.recentColors.forEach((color) => {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "color-option";
-    button.style.background = color.light;
-    button.title = color.label;
-    button.setAttribute("aria-label", `Use ${color.label} app colour`);
-    button.classList.toggle("is-selected", state.settings.appColor === color.id);
+    button.style.background = color;
+    button.title = color;
+    button.disabled = isDark;
+    button.setAttribute("aria-label", `Use recent app colour ${color}`);
+    button.classList.toggle("is-selected", state.settings.appColor === color);
     button.addEventListener("click", () => {
-      state.settings.appColor = color.id;
+      if (state.settings.theme === "dark") return;
+      state.settings.appColor = color;
+      state.settings.recentColors = window.Routine.addRecentColor(state.settings.recentColors, color);
       applySettings();
       persist();
       render();
     });
     appColorOptions.appendChild(button);
   });
+  if (customColorInput) {
+    customColorInput.value = state.settings.appColor;
+    customColorInput.disabled = isDark;
+  }
+  if (appColorNote) {
+    appColorNote.textContent = isDark
+      ? "App colour is disabled in Dark mode. Dark stays charcoal, grey, and soft white."
+      : "Only your last 4 selected colours are kept.";
+  }
+  if (profileNameInput && document.activeElement !== profileNameInput) {
+    profileNameInput.value = state.settings.profileName;
+  }
+  if (textSizeOptions) {
+    textSizeOptions.innerHTML = "";
+    [["small", "Small"], ["medium", "Medium"], ["large", "Large"]].forEach(([id, label]) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "font-option text-size-option";
+      button.dataset.textSize = id;
+      button.textContent = label;
+      button.classList.toggle("is-selected", state.settings.textSize === id);
+      button.setAttribute("aria-pressed", String(state.settings.textSize === id));
+      button.addEventListener("click", () => {
+        state.settings.textSize = id;
+        applySettings();
+        persist();
+      });
+      textSizeOptions.appendChild(button);
+    });
+  }
+  if (reminderEnabledInput) reminderEnabledInput.checked = state.settings.reminderEnabled;
+  if (reminderTimeInput && document.activeElement !== reminderTimeInput) {
+    reminderTimeInput.value = state.settings.reminderTime;
+  }
+  updateNotificationStatus();
 
   const renderFontOptions = (container, settingKey) => {
     container.innerHTML = "";
@@ -685,6 +811,131 @@ if (uninstallBtn) {
   });
 }
 
+if (customColorInput) {
+  customColorInput.addEventListener("change", () => {
+    if (state.settings.theme === "dark") return;
+    const color = window.Routine.normalizeHexColor(customColorInput.value);
+    if (!color) return;
+    state.settings.appColor = color;
+    state.settings.recentColors = window.Routine.addRecentColor(state.settings.recentColors, color);
+    applySettings();
+    persist();
+    render();
+  });
+}
+if (profileNameInput) {
+  profileNameInput.addEventListener("input", () => {
+    state.settings.profileName = profileNameInput.value.trim().slice(0, 60);
+    if (profileNameDisplay) {
+      profileNameDisplay.textContent = state.settings.profileName || "Emoji or profile photo";
+    }
+    persist();
+  });
+}
+if (reminderEnabledInput) {
+  reminderEnabledInput.addEventListener("change", () => {
+    state.settings.reminderEnabled = reminderEnabledInput.checked;
+    state.settings.reminderSnoozedUntil = "";
+    reminderShownForDate = "";
+    persist();
+    checkSaveDayReminder();
+  });
+}
+if (reminderTimeInput) {
+  reminderTimeInput.addEventListener("change", () => {
+    if (!reminderTimeInput.value) return;
+    state.settings.reminderTime = reminderTimeInput.value;
+    state.settings.reminderSnoozedUntil = "";
+    reminderShownForDate = "";
+    persist();
+    checkSaveDayReminder();
+  });
+}
+
+function updateNotificationStatus() {
+  if (!reminderStatus) return;
+  const permission = "Notification" in window ? Notification.permission : "unsupported";
+  const permissionText = permission === "granted"
+    ? "Notifications are allowed."
+    : permission === "denied"
+      ? "Notifications are blocked in the browser; the in-app reminder can still show."
+      : permission === "unsupported"
+        ? "This browser does not support notifications; the in-app reminder can still show."
+        : "Notifications are optional.";
+  reminderStatus.textContent =
+    `Tracker shows an in-app reminder when it is open. ${permissionText} A browser notification may not arrive if Tracker or the browser is closed.`;
+  if (notificationPermissionBtn) {
+    notificationPermissionBtn.disabled = permission === "granted" || permission === "unsupported";
+    notificationPermissionBtn.textContent = permission === "granted" ? "Notifications allowed" : "Allow notifications";
+  }
+}
+
+if (notificationPermissionBtn) {
+  notificationPermissionBtn.addEventListener("click", async () => {
+    if (!("Notification" in window)) {
+      updateNotificationStatus();
+      return;
+    }
+    try { await Notification.requestPermission(); } catch {}
+    updateNotificationStatus();
+  });
+}
+
+function checkSaveDayReminder() {
+  const shouldShow = window.Routine.shouldShowReminder(
+    state.settings,
+    state.days,
+    todayKey,
+    new Date()
+  );
+  if (reminderBanner) reminderBanner.hidden = !shouldShow;
+  if (!shouldShow || reminderShownForDate === todayKey) return;
+  reminderShownForDate = todayKey;
+  if ("Notification" in window && Notification.permission === "granted") {
+    try {
+      new Notification("Tracker", { body: "🌙 Save your day?" });
+    } catch {}
+  }
+}
+
+if (reminderLaterBtn) {
+  reminderLaterBtn.addEventListener("click", () => {
+    state.settings.reminderSnoozedUntil = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+    reminderShownForDate = "";
+    if (reminderBanner) reminderBanner.hidden = true;
+    persist();
+  });
+}
+
+function maybeShowWhatsNew() {
+  if (!whatsNewOverlay || state.settings.whatsNewSeenVersion === window.Routine.APP_VERSION) return;
+  if (whatsNewList) {
+    whatsNewList.innerHTML = "";
+    window.Routine.WHATS_NEW.forEach((item) => {
+      const li = document.createElement("li");
+      li.textContent = item;
+      whatsNewList.appendChild(li);
+    });
+  }
+  whatsNewOverlay.hidden = false;
+}
+
+if (whatsNewGotItBtn) {
+  whatsNewGotItBtn.addEventListener("click", () => {
+    state.settings.whatsNewSeenVersion = window.Routine.APP_VERSION;
+    if (whatsNewOverlay) whatsNewOverlay.hidden = true;
+    persist();
+  });
+}
+if (whatsNewOverlay) {
+  whatsNewOverlay.addEventListener("click", (event) => {
+    if (event.target !== whatsNewOverlay) return;
+    state.settings.whatsNewSeenVersion = window.Routine.APP_VERSION;
+    whatsNewOverlay.hidden = true;
+    persist();
+  });
+}
+
 function symbolById(id) {
   return window.Routine.SYMBOLS.find((symbol) => symbol.id === id);
 }
@@ -704,15 +955,19 @@ function buildSymbolPicker(container, selectedSymbols = []) {
     label.className = "symbol-option";
     const input = document.createElement("input");
     input.type = "checkbox";
+    input.className = "round-checkbox-input";
     input.value = symbol.id;
     input.checked = selected.has(symbol.id);
+    const roundCheck = document.createElement("span");
+    roundCheck.className = "round-checkbox";
+    roundCheck.setAttribute("aria-hidden", "true");
     input.addEventListener("change", () => {
       const checked = [...container.querySelectorAll("input:checked")];
       if (checked.length > 2) input.checked = false;
     });
     const text = document.createElement("span");
     text.textContent = `${symbol.icon} ${symbol.label}`;
-    label.append(input, text);
+    label.append(input, roundCheck, text);
     container.appendChild(label);
   });
   return () => window.Routine.normalizeSymbols(
@@ -721,6 +976,22 @@ function buildSymbolPicker(container, selectedSymbols = []) {
 }
 
 let getNewSymbols = () => [];
+
+function buildKeepForNextDayControl(initialValue = true) {
+  const label = document.createElement("label");
+  label.className = "keep-next-day";
+  const input = document.createElement("input");
+  input.type = "checkbox";
+  input.className = "round-checkbox-input";
+  input.checked = initialValue !== false;
+  const roundCheck = document.createElement("span");
+  roundCheck.className = "round-checkbox";
+  roundCheck.setAttribute("aria-hidden", "true");
+  const text = document.createElement("span");
+  text.textContent = "Keep for next day";
+  label.append(input, roundCheck, text);
+  return { element: label, input, getValue: () => input.checked };
+}
 
 function renderFilters() {
   filterBar.innerHTML = "";
@@ -777,8 +1048,28 @@ function renderHistory() {
     historySummary.appendChild(box);
   });
 
+  const weekly = window.Routine.weeklyImprovement(state.days, todayKey);
+  const weeklyBox = document.createElement("div");
+  weeklyBox.className = "summary-box weekly-box";
+  const weeklyStrong = document.createElement("strong");
+  const weeklySpan = document.createElement("span");
+  if (weekly.hasComparison) {
+    const sign = weekly.difference > 0 ? "+" : "";
+    weeklyStrong.textContent = `📈 ${sign}${weekly.difference}%`;
+    weeklySpan.textContent =
+      `Weekly improvement · This week ${weekly.thisWeek.average}% · Last week ${weekly.lastWeek.average}%`;
+  } else if (weekly.thisWeek.average !== null) {
+    weeklyStrong.textContent = `${weekly.thisWeek.average}%`;
+    weeklySpan.textContent = "This week · save days last week to compare improvement";
+  } else {
+    weeklyStrong.textContent = "—";
+    weeklySpan.textContent = "Weekly improvement · save a day to start";
+  }
+  weeklyBox.append(weeklyStrong, weeklySpan);
+  historySummary.appendChild(weeklyBox);
+
   historyList.innerHTML = "";
-  const entries = Object.values(state.days).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 14);
+  const entries = Object.values(state.days).sort((a, b) => b.date.localeCompare(a.date));
   if (!entries.length) {
     const empty = document.createElement("p");
     empty.className = "muted";
@@ -797,7 +1088,17 @@ function renderHistory() {
     });
     const score = document.createElement("strong");
     score.textContent = `${day.percent}% (${day.done}/${day.total})`;
-    row.append(date, score);
+    row.dataset.historyDate = day.date;
+    row.classList.toggle("is-highlighted", highlightHistoryDate === day.date);
+    const dateWrap = document.createElement("span");
+    dateWrap.appendChild(date);
+    if (day.note) {
+      const note = document.createElement("span");
+      note.className = "history-note";
+      note.textContent = `📝 ${day.note}`;
+      dateWrap.appendChild(note);
+    }
+    row.append(dateWrap, score);
     historyList.appendChild(row);
   });
 
@@ -939,6 +1240,7 @@ function renderTask(item) {
   const doneIds = pageDoneIds();
   const isDone = doneIds.includes(item.id);
   li.className = isDone ? "task-bubble done" : "task-bubble";
+  li.classList.toggle("is-highlighted", highlightTaskId === item.id);
   li.dataset.taskId = item.id;
 
   const checkButton = document.createElement("button");
@@ -969,6 +1271,13 @@ function renderTask(item) {
     time.className = "item-time";
     time.textContent = item.time;
     text.appendChild(time);
+  }
+  if ((activePage === "study" || activePage === "life") && item.dueDate) {
+    const due = document.createElement("div");
+    const dueLabel = window.Routine.dueDateLabel(item.dueDate, todayKey);
+    due.className = dueLabel.startsWith("Overdue") ? "item-due is-overdue" : "item-due";
+    due.textContent = dueLabel;
+    text.appendChild(due);
   }
   if (item.description) {
     const description = document.createElement("div");
@@ -1008,6 +1317,17 @@ function renderTask(item) {
     descriptionInput.placeholder = "Description (optional)";
     descriptionInput.rows = 2;
     descriptionInput.setAttribute("aria-label", "Task description");
+    const dueDateWrap = document.createElement("label");
+    dueDateWrap.className = "due-date-wrap";
+    dueDateWrap.hidden = activePage === "today";
+    const dueDateLabel = document.createElement("span");
+    dueDateLabel.textContent = "Due date (optional)";
+    const dueDateInput = document.createElement("input");
+    dueDateInput.type = "date";
+    dueDateInput.value = item.dueDate || "";
+    dueDateInput.setAttribute("aria-label", "Due date");
+    dueDateWrap.append(dueDateLabel, dueDateInput);
+    const keepControl = buildKeepForNextDayControl(item.keepForNextDay);
     const symbolField = document.createElement("fieldset");
     symbolField.className = "symbol-picker";
     const legend = document.createElement("legend");
@@ -1036,14 +1356,24 @@ function renderTask(item) {
     deleteBtn.textContent = "Delete task";
     deleteBtn.addEventListener("click", () => {
       if (!window.confirm(`Delete "${item.title}"? Saved history will not change.`)) return;
-      setPageTasks(activePage, pageTasks().filter((candidate) => candidate.id !== item.id));
-      setPageDoneIds(activePage, pageDoneIds().filter((id) => id !== item.id));
+      const page = activePage;
+      const index = pageTasks(page).findIndex((candidate) => candidate.id === item.id);
+      const wasDone = pageDoneIds(page).includes(item.id);
+      deletedTaskUndo = {
+        page,
+        index: Math.max(0, index),
+        task: { ...item, symbols: [...item.symbols] },
+        wasDone
+      };
+      setPageTasks(page, pageTasks(page).filter((candidate) => candidate.id !== item.id));
+      setPageDoneIds(page, pageDoneIds(page).filter((id) => id !== item.id));
       editingId = null;
       persist();
       render();
+      showUndoDelete();
     });
     editActions.append(saveBtn, cancelBtn, deleteBtn);
-    form.append(titleInput, timeInput, descriptionInput, symbolField, editActions);
+    form.append(titleInput, timeInput, descriptionInput, dueDateWrap, symbolField, keepControl.element, editActions);
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       const nextTitle = titleInput.value.trim();
@@ -1052,6 +1382,9 @@ function renderTask(item) {
       item.time = timeInput.value.trim();
       item.description = descriptionInput.value.trim();
       item.symbols = getSymbols();
+      if (activePage === "study" || activePage === "life") item.dueDate = dueDateInput.value || "";
+      item.keepForNextDay = keepControl.getValue();
+      item.oneDayDate = item.keepForNextDay ? "" : todayKey;
       editingId = null;
       persist();
       render();
@@ -1063,6 +1396,34 @@ function renderTask(item) {
   return li;
 }
 
+function showUndoDelete() {
+  if (!undoToast) return;
+  undoToast.hidden = false;
+  clearTimeout(undoTimer);
+  undoTimer = setTimeout(() => {
+    undoToast.hidden = true;
+    deletedTaskUndo = null;
+  }, 10000);
+}
+
+if (undoDeleteBtn) {
+  undoDeleteBtn.addEventListener("click", () => {
+    if (!deletedTaskUndo) return;
+    const { page, index, task, wasDone } = deletedTaskUndo;
+    const tasks = [...pageTasks(page)];
+    tasks.splice(Math.min(index, tasks.length), 0, normalizeTask(task));
+    setPageTasks(page, tasks);
+    if (wasDone) setPageDoneIds(page, [...new Set([...pageDoneIds(page), task.id])]);
+    deletedTaskUndo = null;
+    clearTimeout(undoTimer);
+    if (undoToast) undoToast.hidden = true;
+    activePage = page;
+    activeFilter = "all";
+    persist();
+    render();
+  });
+}
+
 function render() {
   pageTabs.forEach((tab) => {
     const selected = tab.dataset.page === activePage;
@@ -1071,14 +1432,24 @@ function render() {
   });
 
   const isHistory = activePage === "history";
-  taskPage.hidden = isHistory;
-  addSection.hidden = isHistory;
-  historyPage.hidden = !isHistory;
+  if (searchPanel) searchPanel.hidden = !searchOpen;
+  if (searchBtn) searchBtn.setAttribute("aria-expanded", String(searchOpen));
+  taskPage.hidden = isHistory || searchOpen;
+  addSection.hidden = isHistory || searchOpen;
+  historyPage.hidden = !isHistory || searchOpen;
+  if (dailyNoteWrap) dailyNoteWrap.hidden = activePage !== "today";
+  if (dailyNoteInput && document.activeElement !== dailyNoteInput) {
+    dailyNoteInput.value = state.current.dailyNote || "";
+  }
+  const newDueDateWrap = document.querySelector("#newDueDateWrap");
+  if (newDueDateWrap) newDueDateWrap.hidden = activePage === "today" || activePage === "history";
 
   const result = window.Routine.progress(state.tasks, state.current.doneIds);
   progressFill.style.width = `${result.percent}%`;
   progressText.textContent = `${result.done} of ${result.total} done (${result.percent}%)`;
 
+  checkSaveDayReminder();
+  if (searchOpen) renderSearchResults();
   if (isHistory) {
     renderHistory();
     return;
@@ -1104,11 +1475,104 @@ function render() {
   }
 }
 
+function closeSearch() {
+  searchOpen = false;
+  if (searchInput) searchInput.value = "";
+  render();
+}
+
+function openSearchResult(result) {
+  searchOpen = false;
+  if (searchInput) searchInput.value = "";
+  activePage = result.page;
+  activeFilter = "all";
+  editingId = null;
+  highlightTaskId = result.id || "";
+  highlightHistoryDate = result.date || "";
+  render();
+  requestAnimationFrame(() => {
+    const selector = result.date
+      ? `[data-history-date="${CSS.escape(result.date)}"]`
+      : `li[data-task-id="${CSS.escape(result.id)}"]`;
+    document.querySelector(selector)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  });
+  clearTimeout(highlightTimer);
+  highlightTimer = setTimeout(() => {
+    highlightTaskId = "";
+    highlightHistoryDate = "";
+    render();
+  }, 3000);
+}
+
+function renderSearchResults() {
+  if (!searchResults || !searchInput) return;
+  const query = searchInput.value.trim();
+  searchResults.innerHTML = "";
+  if (!query) {
+    const hint = document.createElement("p");
+    hint.className = "muted";
+    hint.textContent = "Type to search all 4 tabs.";
+    searchResults.appendChild(hint);
+    return;
+  }
+  const grouped = window.Routine.searchAll(state, query, todayKey);
+  const labels = { today: "🏠 Today", study: "📚 Study", life: "🛒 Life", history: "📈 History" };
+  Object.entries(grouped).forEach(([page, results]) => {
+    const group = document.createElement("div");
+    group.className = "search-group";
+    const heading = document.createElement("h3");
+    heading.textContent = labels[page];
+    group.appendChild(heading);
+    if (!results.length) {
+      const empty = document.createElement("p");
+      empty.className = "muted search-empty";
+      empty.textContent = "No matching result";
+      group.appendChild(empty);
+    }
+    results.forEach((result) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "search-result";
+      const title = document.createElement("span");
+      title.textContent = result.title;
+      const detail = document.createElement("small");
+      detail.textContent = result.detail || "Open ›";
+      button.append(title, detail);
+      button.addEventListener("click", () => openSearchResult(result));
+      group.appendChild(button);
+    });
+    searchResults.appendChild(group);
+  });
+}
+
+if (searchBtn) {
+  searchBtn.addEventListener("click", () => {
+    searchOpen = !searchOpen;
+    render();
+    if (searchOpen && searchInput) searchInput.focus();
+  });
+}
+if (searchInput) {
+  searchInput.addEventListener("input", renderSearchResults);
+  searchInput.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") closeSearch();
+  });
+}
+if (closeSearchBtn) closeSearchBtn.addEventListener("click", closeSearch);
+if (dailyNoteInput) {
+  dailyNoteInput.addEventListener("input", () => {
+    state.current.dailyNote = dailyNoteInput.value.slice(0, 140);
+    persist();
+  });
+}
+
 pageTabs.forEach((tab) => {
   tab.addEventListener("click", () => {
     activePage = tab.dataset.page;
     activeFilter = "all";
     editingId = null;
+    searchOpen = false;
+    if (searchInput) searchInput.value = "";
     render();
   });
 });
@@ -1118,35 +1582,47 @@ addForm.addEventListener("submit", (event) => {
   const title = document.querySelector("#newTitle").value.trim();
   const time = document.querySelector("#newTime").value.trim();
   const description = document.querySelector("#newDescription").value.trim();
+  const dueDate = document.querySelector("#newDueDate")?.value || "";
+  const keepForNextDay = document.querySelector("#newKeepForNextDay")?.checked !== false;
   if (!title || activePage === "history") return;
-  pageTasks().push({
+  pageTasks().push(normalizeTask({
     id: `custom-${Date.now()}-${Math.random().toString(16).slice(2)}`,
     title,
     time,
     description,
-    symbols: getNewSymbols()
-  });
+    symbols: getNewSymbols(),
+    dueDate: activePage === "study" || activePage === "life" ? dueDate : "",
+    keepForNextDay,
+    oneDayDate: keepForNextDay ? "" : todayKey
+  }));
   addForm.reset();
+  const keepInput = document.querySelector("#newKeepForNextDay");
+  if (keepInput) keepInput.checked = true;
   getNewSymbols = buildSymbolPicker(document.querySelector("#newSymbols"));
   persist();
   render();
 });
 
-saveDayBtn.addEventListener("click", async () => {
+async function saveToday() {
   state.days[todayKey] = window.Routine.createSnapshot(
     todayKey,
     state.tasks,
     state.current.doneIds,
-    new Date().toISOString()
+    new Date().toISOString(),
+    state.current.dailyNote || ""
   );
-  await persist(true);
+  const result = await persist(true);
   render();
-  setStorageStatus(
-    storageMode === "folder" && dataFolderHandle
-      ? `Day saved to ${dataFolderHandle.name}/tracker-data.json`
-      : "Day saved in browser storage. Export JSON regularly for backup."
-  );
-});
+  if (result.ok && result.mode === "folder") {
+    setStorageStatus(`💾 Day saved to ${dataFolderHandle.name} · ${formatSaveTime()}`);
+  } else if (result.ok) {
+    setStorageStatus(`💾 Day saved in browser storage · ${formatSaveTime()}`);
+  }
+  return result;
+}
+
+saveDayBtn.addEventListener("click", saveToday);
+if (reminderSaveBtn) reminderSaveBtn.addEventListener("click", saveToday);
 
 function downloadFile(fileName, contents, type) {
   const blob = new Blob([contents], { type });
@@ -1168,14 +1644,14 @@ importJsonInput.addEventListener("change", async () => {
   const file = importJsonInput.files && importJsonInput.files[0];
   if (!file) return;
   try {
-    state = normalizeState(JSON.parse(await file.text()));
+    state = normalizeState(JSON.parse(await file.text()), { markWhatsNewSeen: true });
     editingId = null;
     activePage = "today";
     activeFilter = "all";
     applySettings();
-    await persist(true);
+    const result = await persist(true);
     render();
-    setStorageStatus("Tracker data imported successfully.");
+    if (result.ok) setStorageStatus(`💾 Tracker data imported and saved · ${formatSaveTime()}`);
   } catch {
     setStorageStatus("Import failed. Please choose a valid Tracker JSON backup.");
   } finally {
@@ -1188,4 +1664,16 @@ applySettings();
 updateInstalledUi();
 detectInstalledApp();
 render();
-initStorage();
+initStorage().then(() => {
+  applySettings();
+  render();
+  maybeShowWhatsNew();
+  checkSaveDayReminder();
+});
+setInterval(() => {
+  if (window.Routine.localDateKey() !== todayKey) {
+    window.location.reload();
+    return;
+  }
+  checkSaveDayReminder();
+}, 60000);

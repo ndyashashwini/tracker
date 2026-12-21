@@ -1,4 +1,4 @@
-function renderPage({ assetBase = "./", assetVersion = "20261221-10", footer = "" } = {}) {
+function renderPage({ assetBase = "./", assetVersion = "20261221-11", footer = "" } = {}) {
   const asset = (file) => `${assetBase}${file}?v=${assetVersion}`;
   return `<!DOCTYPE html>
 <html lang="en" data-theme="light">
@@ -24,9 +24,12 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-10", footer = "
           <p class="eyebrow" id="today"></p>
           <h1>Tracker</h1>
         </div>
-        <button id="profileBtn" class="profile-btn" type="button" aria-label="Open My Profile and Settings" hidden>
-          <span id="profileAvatar">🌸</span>
-        </button>
+        <div class="header-actions">
+          <button id="searchBtn" class="search-btn" type="button" aria-label="Search all Tracker tabs" aria-expanded="false">🔎</button>
+          <button id="profileBtn" class="profile-btn" type="button" aria-label="Open My Profile and Settings" hidden>
+            <span id="profileAvatar">🌸</span>
+          </button>
+        </div>
       </div>
       <div class="progress-wrap" aria-label="Daily progress">
         <div class="progress-bar"><div id="progressFill"></div></div>
@@ -34,6 +37,14 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-10", footer = "
       </div>
       <button id="installBtn" class="install-btn" type="button" hidden>Install app</button>
       <p id="installStatus" class="install-status" hidden>✓ Tracker is already installed on this device.</p>
+      <p id="lastSavedStatus" class="last-saved-status" role="status"></p>
+      <div id="reminderBanner" class="reminder-banner" hidden>
+        <span>🌙 Save your day?</span>
+        <span class="reminder-actions">
+          <button id="reminderSaveBtn" type="button">Save day</button>
+          <button id="reminderLaterBtn" class="secondary" type="button">Later</button>
+        </span>
+      </div>
     </header>
 
     <nav class="page-tabs" aria-label="Tracker pages">
@@ -42,6 +53,15 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-10", footer = "
       <button type="button" class="page-tab" data-page="life" aria-pressed="false">🛒 Life</button>
       <button type="button" class="page-tab" data-page="history" aria-pressed="false">📈 History</button>
     </nav>
+
+    <section id="searchPanel" class="search-panel" hidden aria-label="Search all Tracker tabs">
+      <div class="search-line">
+        <span aria-hidden="true">🔎</span>
+        <input id="searchInput" type="search" placeholder="Search Today, Study, Life, History" aria-label="Search Today, Study, Life, and History" />
+        <button id="closeSearchBtn" class="plain-btn" type="button" aria-label="Close search">✕</button>
+      </div>
+      <div id="searchResults" class="search-results"></div>
+    </section>
 
     <section id="storageSetup" class="card storage-setup" hidden>
       <h2>Choose your Tracker data folder</h2>
@@ -61,6 +81,10 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-10", footer = "
       <div id="filterBar" class="filter-bar" aria-label="Task filters"></div>
       <ul id="checklist" class="checklist"></ul>
       <p id="emptyTasks" class="muted empty-tasks" hidden></p>
+      <label id="dailyNoteWrap" class="daily-note-wrap">
+        <span>📝 Daily note</span>
+        <input id="dailyNoteInput" type="text" maxlength="140" placeholder="What improved today? (optional)" />
+      </label>
       <p id="storageStatus" class="storage-status" role="status"></p>
     </section>
 
@@ -70,10 +94,19 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-10", footer = "
         <input id="newTitle" type="text" placeholder="e.g. Read 10 pages" required />
         <input id="newTime" type="text" placeholder="Time (optional)" />
         <textarea id="newDescription" placeholder="Description (optional)" rows="2"></textarea>
+        <label id="newDueDateWrap" class="due-date-wrap" hidden>
+          <span>Due date (optional)</span>
+          <input id="newDueDate" type="date" />
+        </label>
         <fieldset class="symbol-picker">
           <legend>Symbols (choose up to 2)</legend>
           <div id="newSymbols" class="symbol-options"></div>
         </fieldset>
+        <label class="keep-next-day">
+          <input id="newKeepForNextDay" class="round-checkbox-input" type="checkbox" checked />
+          <span class="round-checkbox" aria-hidden="true"></span>
+          <span>Keep for next day</span>
+        </label>
         <button type="submit">Add</button>
       </form>
     </section>
@@ -106,7 +139,7 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-10", footer = "
           <span id="settingsAvatar" class="settings-avatar">🌸</span>
           <div>
             <h2 id="settingsTitle">My Profile</h2>
-            <p class="muted">Emoji or profile photo</p>
+            <p id="profileNameDisplay" class="muted">Emoji or profile photo</p>
           </div>
         </div>
         <button id="closeSettingsBtn" class="plain-btn" type="button" aria-label="Close settings">✕</button>
@@ -114,6 +147,10 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-10", footer = "
 
       <div class="settings-section">
         <h3>Profile</h3>
+        <label class="settings-field">
+          <span>Profile name (optional)</span>
+          <input id="profileNameInput" type="text" maxlength="60" placeholder="Your name" />
+        </label>
         <div id="emojiOptions" class="emoji-options" aria-label="Choose profile emoji"></div>
         <div class="button-row">
           <label class="import-label secondary" for="profilePhotoInput">Upload photo</label>
@@ -131,7 +168,13 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-10", footer = "
 
       <div class="settings-section">
         <h3>App colour</h3>
-        <div id="appColorOptions" class="color-options" aria-label="Choose app colour"></div>
+        <p class="muted settings-note">Recent colours</p>
+        <div id="appColorOptions" class="color-options" aria-label="Recent app colours"></div>
+        <label class="custom-colour">
+          <span>Custom colour</span>
+          <input id="customColorInput" type="color" value="#2f7d5b" aria-label="Choose custom app colour" />
+        </label>
+        <p id="appColorNote" class="muted settings-note">Only your last 4 selected colours are kept.</p>
       </div>
 
       <div class="settings-section">
@@ -145,8 +188,31 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-10", footer = "
       </div>
 
       <div class="settings-section">
+        <h3>Text size</h3>
+        <div id="textSizeOptions" class="font-options" aria-label="Choose text size"></div>
+      </div>
+
+      <div class="settings-section">
+        <h3>Save-day reminder</h3>
+        <label class="keep-next-day">
+          <input id="reminderEnabledInput" class="round-checkbox-input" type="checkbox" />
+          <span class="round-checkbox" aria-hidden="true"></span>
+          <span>Remind me to save my day</span>
+        </label>
+        <label class="settings-field">
+          <span>Reminder time</span>
+          <input id="reminderTimeInput" type="time" value="21:30" />
+        </label>
+        <div class="button-row">
+          <button id="notificationPermissionBtn" class="secondary" type="button">Allow notifications</button>
+        </div>
+        <p id="reminderStatus" class="muted settings-note">Tracker shows an in-app reminder when it is open. Browser notifications also need permission and may not arrive if Tracker or the browser is closed.</p>
+      </div>
+
+      <div class="settings-section">
         <button id="updateAppBtn" class="update-btn" type="button" disabled>Update app</button>
         <p id="updateStatus" class="update-status" role="status">No update available.</p>
+        <p class="muted settings-note">Tracker version <span id="appVersion">20261221-11</span></p>
       </div>
 
       <div class="settings-section uninstall-section">
@@ -157,6 +223,19 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-10", footer = "
         </div>
       </div>
     </section>
+  </div>
+
+  <div id="whatsNewOverlay" class="settings-overlay" hidden>
+    <section class="settings-panel whats-new-panel" role="dialog" aria-modal="true" aria-labelledby="whatsNewTitle">
+      <h2 id="whatsNewTitle">🧾 What's new</h2>
+      <ul id="whatsNewList" class="whats-new-list"></ul>
+      <button id="whatsNewGotItBtn" type="button">Got it</button>
+    </section>
+  </div>
+
+  <div id="undoToast" class="undo-toast" hidden role="status">
+    <span>Task deleted</span>
+    <button id="undoDeleteBtn" type="button">Undo</button>
   </div>
 
   <script src="${asset("routine.js")}"></script>

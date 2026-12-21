@@ -12,7 +12,20 @@ const {
   buildCsv,
   normalizeSymbols,
   filterTasks,
-  reorderByIds
+  reorderByIds,
+  normalizeHexColor,
+  normalizeRecentColors,
+  addRecentColor,
+  readableColorTokens,
+  normalizeSettings,
+  normalizeTask,
+  rolloverPage,
+  weeklyImprovement,
+  dueDateLabel,
+  searchAll,
+  shouldShowReminder,
+  APP_VERSION,
+  WHATS_NEW
 } = require("../routine");
 
 const root = path.join(__dirname, "..");
@@ -67,7 +80,7 @@ test("csv export includes saved task details", () => {
     )
   };
   const csv = buildCsv(days);
-  assert.match(csv, /date,task,time,description,symbols,done,day_percent,saved_at/);
+  assert.match(csv, /date,task,time,description,symbols,due_date,done,day_percent,daily_note,saved_at/);
   assert.match(csv, /"Workout, evening"/);
   assert.match(csv, /yes,100/);
 });
@@ -121,4 +134,159 @@ test("final design has one top tab bar, app-only settings, colour, fonts, and wh
   assert.match(styles, /\.round-check/);
   assert.match(styles, /html\[data-theme="dark"\]/);
   assert.match(styles, /--accent:/);
+});
+
+
+test("recent colours migrate presets, dedupe, move to front, and cap at four", () => {
+  assert.equal(normalizeHexColor("purple"), "#7c4dbd");
+  assert.equal(normalizeHexColor("#ABC"), "#aabbcc");
+  assert.deepEqual(
+    addRecentColor(["#111111", "#222222", "#333333", "#444444"], "#222222"),
+    ["#222222", "#111111", "#333333", "#444444"]
+  );
+  assert.deepEqual(
+    addRecentColor(["#111111", "#222222", "#333333", "#444444"], "#555555"),
+    ["#555555", "#111111", "#222222", "#333333"]
+  );
+  assert.deepEqual(normalizeRecentColors(["green", "#2f7d5b", "bad"]), ["#2f7d5b"]);
+  const settings = normalizeSettings({ appColor: "purple" });
+  assert.equal(settings.appColor, "#7c4dbd");
+  assert.deepEqual(settings.recentColors, ["#7c4dbd"]);
+  assert.equal(settings.textSize, "medium");
+  const yellow = readableColorTokens("#ffff00");
+  assert.notEqual(yellow.accent, "#ffff00");
+  assert.equal(yellow.onAccent, "#ffffff");
+});
+
+test("keep for next day defaults on, one-day tasks roll off, kept tasks untick", () => {
+  const migrated = normalizeTask({ id: "old", title: "Old" }, "2026-12-21");
+  assert.equal(migrated.keepForNextDay, true);
+  const rolled = rolloverPage([
+    { id: "keep", title: "Keep", keepForNextDay: true },
+    { id: "once", title: "Once", keepForNextDay: false, oneDayDate: "2026-12-21" },
+    { id: "future-once", title: "Future", keepForNextDay: false, oneDayDate: "2026-12-22" }
+  ], ["keep", "once", "future-once"], "2026-12-21", "2026-12-22");
+  assert.deepEqual(rolled.tasks.map((task) => task.id), ["keep", "future-once"]);
+  assert.deepEqual(rolled.doneIds, []);
+});
+
+test("weekly improvement handles comparison and missing weeks", () => {
+  const days = {
+    "2026-12-10": { date: "2026-12-10", percent: 50 },
+    "2026-12-20": { date: "2026-12-20", percent: 75 },
+    "2026-12-21": { date: "2026-12-21", percent: 85 }
+  };
+  const weekly = weeklyImprovement(days, "2026-12-21");
+  assert.equal(weekly.thisWeek.average, 80);
+  assert.equal(weekly.lastWeek.average, 50);
+  assert.equal(weekly.difference, 30);
+  assert.equal(weeklyImprovement({}, "2026-12-21").difference, null);
+  assert.equal(weeklyImprovement({ "2026-12-21": days["2026-12-21"] }, "2026-12-21").hasComparison, false);
+});
+
+test("due date labels and snapshot preserve due date and daily note", () => {
+  assert.equal(dueDateLabel("2026-12-21", "2026-12-21"), "Due Today");
+  assert.equal(dueDateLabel("2026-12-22", "2026-12-21"), "Due Tomorrow");
+  assert.equal(dueDateLabel("2026-12-19", "2026-12-21"), "Overdue · 2 days");
+  assert.match(dueDateLabel("2026-12-25", "2026-12-21"), /^Due /);
+  const snapshot = createSnapshot(
+    "2026-12-21",
+    [{ id: "assignment", title: "Assignment", dueDate: "2026-12-22", keepForNextDay: false }],
+    [],
+    "2026-12-21T15:00:00.000Z",
+    "Practised DevOps"
+  );
+  assert.equal(snapshot.tasks[0].dueDate, "2026-12-22");
+  assert.equal(snapshot.note, "Practised DevOps");
+  assert.match(buildCsv({ "2026-12-21": snapshot }), /2026-12-22,no,0,Practised DevOps/);
+});
+
+test("common search groups all four tabs without changing data", () => {
+  const state = {
+    tasks: [{ id: "practice", title: "Preparation & practice", description: "Class notes", symbols: ["study"] }],
+    studyTasks: [{ id: "devops", title: "DevOps practice", dueDate: "2026-12-22", symbols: ["deadline"] }],
+    lifeTasks: [{ id: "shop", title: "Buy vegetables", symbols: ["shopping"] }],
+    days: {
+      "2026-12-20": {
+        date: "2026-12-20", percent: 85, done: 11, total: 13,
+        note: "Practice improved",
+        tasks: [{ id: "practice", title: "Practice", done: true }]
+      }
+    }
+  };
+  const before = JSON.stringify(state);
+  const results = searchAll(state, "practice", "2026-12-21");
+  assert.deepEqual(results.today.map((item) => item.id), ["practice"]);
+  assert.deepEqual(results.study.map((item) => item.id), ["devops"]);
+  assert.deepEqual(results.life, []);
+  assert.deepEqual(results.history.map((item) => item.date), ["2026-12-20"]);
+  assert.equal(JSON.stringify(state), before);
+  assert.equal(searchAll(state, "shopping", "2026-12-21").life[0].id, "shop");
+});
+
+test("reminder only shows when enabled, due, unsaved, and not snoozed", () => {
+  const settings = { reminderEnabled: true, reminderTime: "21:30" };
+  assert.equal(shouldShowReminder(settings, {}, "2026-12-21", new Date(2026, 11, 21, 21, 31)), true);
+  assert.equal(shouldShowReminder(settings, {}, "2026-12-21", new Date(2026, 11, 21, 21, 0)), false);
+  assert.equal(shouldShowReminder(settings, { "2026-12-21": {} }, "2026-12-21", new Date(2026, 11, 21, 22, 0)), false);
+  assert.equal(shouldShowReminder(
+    { ...settings, reminderSnoozedUntil: new Date(2026, 11, 21, 22, 30).toISOString() },
+    {},
+    "2026-12-21",
+    new Date(2026, 11, 21, 22, 0)
+  ), false);
+});
+
+test("expanded design UI markers are present and superseded controls are gone", () => {
+  const template = fs.readFileSync(path.join(root, "page-template.js"), "utf8");
+  const appScript = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  const styles = fs.readFileSync(path.join(root, "styles.css"), "utf8");
+  const worker = fs.readFileSync(path.join(root, "service-worker.js"), "utf8");
+
+  assert.equal(APP_VERSION, "20261221-11");
+  assert.ok(WHATS_NEW.length >= 5);
+  assert.match(template, /id="searchBtn"[^>]*>🔎/);
+  assert.ok(template.indexOf('id="searchBtn"') < template.indexOf('id="profileBtn"'));
+  assert.doesNotMatch(template, /History<\/button>\s*<button[^>]*>🔎/);
+  assert.match(template, /id="searchPanel"[^>]*hidden/);
+  assert.match(template, /class="search-line"/);
+  assert.match(template, /Recent colours/);
+  assert.match(template, /id="customColorInput" type="color"/);
+  assert.doesNotMatch(template, />Green<|>Purple<|>Blue<|>Pink<|>Orange<|>Teal</);
+  assert.match(template, /id="newKeepForNextDay"[^>]*checked/);
+  assert.match(template, /Keep for next day/);
+  assert.match(template, /id="dailyNoteInput"/);
+  assert.match(template, /id="profileNameInput"/);
+  assert.match(template, /Text size/);
+  assert.match(template, /Save-day reminder/);
+  assert.match(template, /What's new/);
+  assert.match(template, /Task deleted/);
+  assert.match(template, /20261221-11/);
+
+  assert.match(appScript, /searchAll\(state, query, todayKey\)/);
+  assert.match(appScript, /addRecentColor/);
+  assert.match(appScript, /customColorInput\.disabled = isDark/);
+  assert.match(appScript, /button\.disabled = isDark/);
+  assert.match(appScript, /rolloverPage/);
+  assert.match(appScript, /weeklyImprovement/);
+  assert.match(appScript, /dueDateLabel/);
+  assert.match(appScript, /showUndoDelete/);
+  assert.match(appScript, /10000/);
+  assert.match(appScript, /Saved to \$\{dataFolderHandle\.name\}/);
+  assert.match(appScript, /Saving to \$\{dataFolderHandle\.name\}…/);
+  assert.match(appScript, /shouldShowReminder/);
+  assert.match(appScript, /Notification\.requestPermission/);
+  assert.match(appScript, /whatsNewSeenVersion/);
+  assert.match(appScript, /service-worker\.js\?v=20261221-11/);
+  assert.doesNotMatch(appScript, /APP_COLORS|color\.light|color\.dark/);
+
+  assert.match(styles, /\.profile-btn \{[^}]*width: 52px;[^}]*min-width: 52px;[^}]*max-width: 52px;[^}]*height: 52px;[^}]*flex: 0 0 52px;/s);
+  assert.match(styles, /\.settings-avatar \{[^}]*width: 62px;[^}]*min-width: 62px;[^}]*max-width: 62px;[^}]*height: 62px;[^}]*flex: 0 0 62px;/s);
+  assert.match(styles, /html\[data-text-size="large"\] body/);
+  assert.match(styles, /\.round-checkbox \{[^}]*border-radius: 50%;/s);
+  assert.match(styles, /\.keep-next-day \{[^}]*background: transparent;[^}]*border: 0;[^}]*box-shadow: none;/s);
+  assert.match(styles, /\.search-line \{[^}]*border-bottom: 2px solid var\(--accent\);[^}]*background: transparent;/s);
+  assert.match(styles, /html\[data-theme="dark"\] \{[^}]*--accent: #f5f3ef;[^}]*--accent-soft: #343943;/s);
+  assert.doesNotMatch(styles, /#62b98d|accent-color/);
+  assert.match(worker, /tracker-v11/);
 });

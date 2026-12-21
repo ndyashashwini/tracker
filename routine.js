@@ -15,14 +15,25 @@
     { id: "shopping", icon: "🛒", label: "Shopping" }
   ];
 
-  const APP_COLORS = [
-    { id: "green", label: "Green", light: "#2f7d5b", dark: "#62b98d", softLight: "#e3f1e9", softDark: "#263d31" },
-    { id: "purple", label: "Purple", light: "#7c4dbd", dark: "#b794e6", softLight: "#efe7fa", softDark: "#34294a" },
-    { id: "blue", label: "Blue", light: "#3976c6", dark: "#82b4ec", softLight: "#e4eef9", softDark: "#27384d" },
-    { id: "pink", label: "Pink", light: "#c6537d", dark: "#eda0bb", softLight: "#f9e8ef", softDark: "#472b38" },
-    { id: "orange", label: "Orange", light: "#c96a1b", dark: "#eeb27c", softLight: "#faecdd", softDark: "#4a3522" },
-    { id: "teal", label: "Teal", light: "#16877a", dark: "#6fc9bc", softLight: "#e0f2ef", softDark: "#24423e" }
+  const APP_VERSION = "20261221-11";
+  const WHATS_NEW = [
+    "Common search beside your profile",
+    "Undo delete and last saved status",
+    "Due dates and weekly improvement",
+    "Recent colours with custom colour picker",
+    "Keep for next day and round checkboxes",
+    "Daily note, text size, profile name, and save-day reminder"
   ];
+  const LEGACY_APP_COLORS = {
+    green: "#2f7d5b",
+    purple: "#7c4dbd",
+    blue: "#3976c6",
+    pink: "#c6537d",
+    orange: "#c96a1b",
+    teal: "#16877a"
+  };
+  const DEFAULT_APP_COLOR = LEGACY_APP_COLORS.green;
+  const TEXT_SIZES = ["small", "medium", "large"];
 
   const FONTS = [
     { id: "normal", label: "Normal", family: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif", style: "normal" },
@@ -49,11 +60,144 @@
     { id: "sleep-early", title: "Sleep early", time: "Night", description: "", symbols: ["health"] }
   ];
 
+  DEFAULT_ITEMS.forEach((item) => {
+    item.keepForNextDay = true;
+    item.dueDate = "";
+    item.oneDayDate = "";
+  });
+
   function normalizeSymbols(symbols) {
     const valid = new Set(SYMBOLS.map((symbol) => symbol.id));
     return [...new Set(Array.isArray(symbols) ? symbols : [])]
       .filter((symbol) => valid.has(symbol))
       .slice(0, 2);
+  }
+
+
+  function normalizeHexColor(value) {
+    if (typeof value !== "string") return "";
+    const text = value.trim().toLowerCase();
+    if (LEGACY_APP_COLORS[text]) return LEGACY_APP_COLORS[text];
+    const short = text.match(/^#([0-9a-f]{3})$/);
+    if (short) return `#${[...short[1]].map((char) => char + char).join("")}`;
+    return /^#[0-9a-f]{6}$/.test(text) ? text : "";
+  }
+
+  function normalizeRecentColors(colors, currentColor = "") {
+    const seen = new Set();
+    const normalized = [];
+    [...(Array.isArray(colors) ? colors : []), currentColor].forEach((color) => {
+      const hex = normalizeHexColor(color);
+      if (!hex || seen.has(hex)) return;
+      seen.add(hex);
+      normalized.push(hex);
+    });
+    return normalized.slice(0, 4);
+  }
+
+  function addRecentColor(colors, color) {
+    const hex = normalizeHexColor(color);
+    if (!hex) return normalizeRecentColors(colors);
+    return [hex, ...normalizeRecentColors(colors).filter((item) => item !== hex)].slice(0, 4);
+  }
+
+  function hexToRgb(hex) {
+    const value = normalizeHexColor(hex) || DEFAULT_APP_COLOR;
+    return [1, 3, 5].map((index) => parseInt(value.slice(index, index + 2), 16));
+  }
+
+  function rgbToHex(rgb) {
+    return `#${rgb.map((value) => Math.max(0, Math.min(255, Math.round(value))).toString(16).padStart(2, "0")).join("")}`;
+  }
+
+  function relativeLuminance(hex) {
+    const channels = hexToRgb(hex).map((value) => {
+      const channel = value / 255;
+      return channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+  }
+
+  function mixHex(hex, target, amount) {
+    const source = hexToRgb(hex);
+    const destination = hexToRgb(target);
+    return rgbToHex(source.map((value, index) => value + (destination[index] - value) * amount));
+  }
+
+  function readableColorTokens(color) {
+    const selected = normalizeHexColor(color) || DEFAULT_APP_COLOR;
+    let accent = selected;
+    // Darken very light custom colours so text and filled controls stay readable on cream.
+    while (relativeLuminance(accent) > 0.34) accent = mixHex(accent, "#000000", 0.12);
+    const onAccent = relativeLuminance(accent) > 0.42 ? "#24211d" : "#ffffff";
+    const [red, green, blue] = hexToRgb(accent);
+    return {
+      selected,
+      accent,
+      accentSoft: mixHex(selected, "#ffffff", 0.86),
+      onAccent,
+      shadow: `rgba(${red}, ${green}, ${blue}, .18)`
+    };
+  }
+
+  function normalizeSettings(settings = {}, profileEmojis = ["🌸"]) {
+    const fontIds = FONTS.map((font) => font.id);
+    const legacyColor = normalizeHexColor(settings.appColor);
+    const recentColors = normalizeRecentColors(
+      settings.recentColors,
+      settings.recentColors?.length ? "" : legacyColor
+    );
+    const appColor = normalizeHexColor(settings.appColor) || recentColors[0] || DEFAULT_APP_COLOR;
+    const reminderTime = /^([01]\d|2[0-3]):[0-5]\d$/.test(settings.reminderTime || "")
+      ? settings.reminderTime
+      : "21:30";
+    return {
+      theme: settings.theme === "dark" ? "dark" : "light",
+      appColor,
+      recentColors: recentColors.length ? recentColors : [appColor],
+      headingFont: fontIds.includes(settings.headingFont) ? settings.headingFont : "elegant-italic",
+      bodyFont: fontIds.includes(settings.bodyFont) ? settings.bodyFont : "normal",
+      textSize: TEXT_SIZES.includes(settings.textSize) ? settings.textSize : "medium",
+      profileEmoji: profileEmojis.includes(settings.profileEmoji) ? settings.profileEmoji : profileEmojis[0],
+      profilePhoto: typeof settings.profilePhoto === "string" && settings.profilePhoto.startsWith("data:image/")
+        ? settings.profilePhoto
+        : "",
+      profileName: typeof settings.profileName === "string" ? settings.profileName.trim().slice(0, 60) : "",
+      reminderEnabled: settings.reminderEnabled === true,
+      reminderTime,
+      reminderSnoozedUntil: typeof settings.reminderSnoozedUntil === "string" ? settings.reminderSnoozedUntil : "",
+      whatsNewSeenVersion: typeof settings.whatsNewSeenVersion === "string" ? settings.whatsNewSeenVersion : ""
+    };
+  }
+
+  function isDateKey(value) {
+    return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
+  }
+
+  function normalizeTask(task = {}, todayKey = localDateKey()) {
+    const keepForNextDay = task.keepForNextDay !== false;
+    return {
+      id: task.id || `custom-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+      title: task.title || "Untitled task",
+      time: task.time || "",
+      description: task.description || "",
+      symbols: normalizeSymbols(task.symbols),
+      dueDate: isDateKey(task.dueDate) ? task.dueDate : "",
+      keepForNextDay,
+      oneDayDate: keepForNextDay ? "" : (isDateKey(task.oneDayDate) ? task.oneDayDate : todayKey)
+    };
+  }
+
+  function rolloverPage(tasks, doneIds, previousDate, todayKey) {
+    const keptTasks = (tasks || [])
+      .map((task) => normalizeTask(task, previousDate || todayKey))
+      .filter((task) => task.keepForNextDay || !task.oneDayDate || task.oneDayDate >= todayKey);
+    const keptIds = new Set(keptTasks.map((task) => task.id));
+    return {
+      tasks: keptTasks,
+      // Kept tasks start the new day unticked on every page.
+      doneIds: (doneIds || []).filter((id) => keptIds.has(id) && false)
+    };
   }
 
   function filterTasks(items, doneIds, filter) {
@@ -103,6 +247,8 @@
         time: item.time || "",
         description: item.description || "",
         symbols: normalizeSymbols(item.symbols),
+        dueDate: isDateKey(item.dueDate) ? item.dueDate : "",
+        keepForNextDay: item.keepForNextDay !== false,
         done: doneIds.includes(item.id)
       })),
       doneIds: [...doneIds],
@@ -127,6 +273,120 @@
       ? Math.round(entries.reduce((sum, day) => sum + day.percent, 0) / entries.length)
       : 0;
     return { entries, average, savedDays: entries.length, range };
+  }
+
+
+  function averageForRange(days, startKey, endKey) {
+    const entries = Object.values(days || {})
+      .filter((day) => day.date >= startKey && day.date <= endKey)
+      .sort((a, b) => a.date.localeCompare(b.date));
+    return {
+      entries,
+      savedDays: entries.length,
+      average: entries.length
+        ? Math.round(entries.reduce((sum, day) => sum + Number(day.percent || 0), 0) / entries.length)
+        : null
+    };
+  }
+
+  function weeklyImprovement(days, todayKey) {
+    const thisWeek = averageForRange(days, addDays(todayKey, -6), todayKey);
+    const lastWeek = averageForRange(days, addDays(todayKey, -13), addDays(todayKey, -7));
+    const hasComparison = thisWeek.average !== null && lastWeek.average !== null;
+    return {
+      thisWeek,
+      lastWeek,
+      difference: hasComparison ? thisWeek.average - lastWeek.average : null,
+      hasComparison
+    };
+  }
+
+  function dueDateLabel(dueDate, todayKey = localDateKey()) {
+    if (!isDateKey(dueDate)) return "";
+    if (dueDate === todayKey) return "Due Today";
+    if (dueDate === addDays(todayKey, 1)) return "Due Tomorrow";
+    if (dueDate < todayKey) {
+      const start = new Date(`${dueDate}T00:00:00`);
+      const end = new Date(`${todayKey}T00:00:00`);
+      const overdueDays = Math.max(1, Math.round((end - start) / 86400000));
+      return `Overdue · ${overdueDays} ${overdueDays === 1 ? "day" : "days"}`;
+    }
+    const label = new Date(`${dueDate}T00:00:00`).toLocaleDateString(undefined, {
+      day: "numeric",
+      month: "short",
+      year: "numeric"
+    });
+    return `Due ${label}`;
+  }
+
+  function symbolSearchText(symbols) {
+    return normalizeSymbols(symbols).map((id) => {
+      const symbol = SYMBOLS.find((item) => item.id === id);
+      return symbol ? `${symbol.icon} ${symbol.label}` : id;
+    }).join(" ");
+  }
+
+  function searchAll(state = {}, query = "", todayKey = localDateKey()) {
+    const needle = String(query || "").trim().toLowerCase();
+    const grouped = { today: [], study: [], life: [], history: [] };
+    if (!needle) return grouped;
+    const pages = [
+      ["today", state.tasks],
+      ["study", state.studyTasks],
+      ["life", state.lifeTasks]
+    ];
+    pages.forEach(([page, tasks]) => {
+      (tasks || []).forEach((task) => {
+        const haystack = [
+          task.title,
+          task.description,
+          task.time,
+          task.dueDate,
+          dueDateLabel(task.dueDate, todayKey),
+          symbolSearchText(task.symbols)
+        ].join(" ").toLowerCase();
+        if (haystack.includes(needle)) {
+          grouped[page].push({
+            page,
+            id: task.id,
+            title: task.title,
+            detail: [task.time, dueDateLabel(task.dueDate, todayKey), task.description].filter(Boolean).join(" · ")
+          });
+        }
+      });
+    });
+    Object.values(state.days || {})
+      .sort((a, b) => b.date.localeCompare(a.date))
+      .forEach((day) => {
+        const dateLabel = new Date(`${day.date}T00:00:00`).toLocaleDateString(undefined, {
+          weekday: "long", day: "numeric", month: "long", year: "numeric"
+        });
+        const taskText = (day.tasks || []).map((task) => [
+          task.title, task.description, task.time, task.dueDate,
+          dueDateLabel(task.dueDate, todayKey), symbolSearchText(task.symbols)
+        ].join(" ")).join(" ");
+        const haystack = [day.date, dateLabel, day.note, taskText].join(" ").toLowerCase();
+        if (haystack.includes(needle)) {
+          grouped.history.push({
+            page: "history",
+            date: day.date,
+            title: dateLabel,
+            detail: [day.note, `${day.percent}% (${day.done}/${day.total})`].filter(Boolean).join(" · ")
+          });
+        }
+      });
+    return grouped;
+  }
+
+  function shouldShowReminder(settings = {}, days = {}, todayKey = localDateKey(), now = new Date()) {
+    if (!settings.reminderEnabled || days[todayKey]) return false;
+    const [hours, minutes] = String(settings.reminderTime || "21:30").split(":").map(Number);
+    if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return false;
+    const due = new Date(now);
+    due.setHours(hours, minutes, 0, 0);
+    if (now < due) return false;
+    if (settings.reminderSnoozedUntil && new Date(settings.reminderSnoozedUntil) > now) return false;
+    return true;
   }
 
   function taskConsistency(items, days, todayKey, range = 7) {
@@ -164,7 +424,7 @@
   }
 
   function buildCsv(days) {
-    const rows = [["date", "task", "time", "description", "symbols", "done", "day_percent", "saved_at"]];
+    const rows = [["date", "task", "time", "description", "symbols", "due_date", "done", "day_percent", "daily_note", "saved_at"]];
     Object.values(days || {})
       .sort((a, b) => a.date.localeCompare(b.date))
       .forEach((day) => {
@@ -175,8 +435,10 @@
             task.time || "",
             task.description || "",
             normalizeSymbols(task.symbols).join("|"),
+            task.dueDate || "",
             task.done ? "yes" : "no",
             day.percent,
+            day.note || "",
             day.savedAt || ""
           ]);
         });
@@ -185,11 +447,24 @@
   }
 
   return {
+    APP_VERSION,
+    WHATS_NEW,
     SYMBOLS,
-    APP_COLORS,
     FONTS,
+    TEXT_SIZES,
     DEFAULT_ITEMS,
     normalizeSymbols,
+    normalizeHexColor,
+    normalizeRecentColors,
+    addRecentColor,
+    readableColorTokens,
+    normalizeSettings,
+    normalizeTask,
+    rolloverPage,
+    weeklyImprovement,
+    dueDateLabel,
+    searchAll,
+    shouldShowReminder,
     filterTasks,
     reorderByIds,
     progress,

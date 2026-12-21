@@ -18,9 +18,13 @@ Routine included:
 - Dinner at 7:15 PM
 - Practice, prepare tomorrow's breakfast, pending tasks, sleep early
 
-Tracker has separate Today, Study, Life, and History pages behind one top tab bar. Tasks support up to two symbols, page filters, round check buttons, plain Edit, description, and long-press whole-bubble drag reorder. The installed app also has My Profile/Settings with emoji or photo, light/dark switch, app colour, heading/body fonts, update, and uninstall guidance.
+Tracker has separate Today, Study, Life, and History pages behind one top tab bar, with one common plain search symbol beside the profile. Search checks all four tabs and groups results by tab. Tasks support up to two symbols, page filters, round checkboxes, plain Edit, description, Study/Life due dates, a small plain round “Keep for next day” checkbox (on by default), undo delete, and long-press whole-bubble drag reorder.
 
-Personal data can be saved to a user-chosen TrackerData folder in Chrome, with automatic `tracker-data.json` and dated backups. Browser storage and JSON export/import are fallbacks. Save day stores a daily snapshot for History, averages, consistency, and streak.
+The installed app also has My Profile/Settings with profile name, emoji or photo at a fixed size, light/dark switch, last-four recent colours plus a custom colour picker (disabled in dark mode), heading/body fonts, text size, save-day reminder, update, What's new, and uninstall guidance. Dark mode stays charcoal, grey, and soft white.
+
+Personal data can be saved to a user-chosen TrackerData folder in Chrome, with automatic `tracker-data.json` and dated backups. Browser storage and JSON export/import are fallbacks, and Tracker shows the last saved place/time only after a successful write. Save day stores a daily snapshot and optional one-line daily note for History, weekly improvement, 7/30-day averages, consistency, and streak. CSV export includes due date and daily note.
+
+The save-day reminder is optional. Tracker can show an in-app reminder while it is open and, only after notification permission is granted, a browser notification. A notification may not arrive if Tracker or the browser is closed.
 
 The deployed site is also an installable web app. Install it or add it to the home screen/dock, then open it from its **Tracker** icon; it opens in standalone mode without the browser address bar.
 
