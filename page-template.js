@@ -1,7 +1,7 @@
-function renderPage({ assetBase = "./", assetVersion = "20261221-24", footer = "" } = {}) {
+function renderPage({ assetBase = "./", assetVersion = "20261221-25", footer = "" } = {}) {
   const asset = (file) => `${assetBase}${file}?v=${assetVersion}`;
   return `<!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="light" data-app-version="${assetVersion}">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -76,7 +76,7 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-24", footer = "
 
     <section class="landing-card" aria-labelledby="landingVersionsTitle">
       <h2 id="landingVersionsTitle">Version history</h2>
-      <p class="muted">Latest version <strong>20261221-24</strong>. Tap a version to open or close what changed.</p>
+      <p class="muted">Latest version <strong>20261221-25</strong>. Tap a version to open or close what changed.</p>
       <div id="landingVersionHistory" class="version-history"></div>
     </section>
   </main>
@@ -368,7 +368,7 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-24", footer = "
         <p id="updateStatus" class="update-status" role="status">Checking for updates…</p>
         <p id="updateLastChecked" class="muted settings-note"></p>
         <p class="muted settings-note">Tracker also checks automatically when the app opens, when you return to it, and when you are back online. It does not keep checking periodically.</p>
-        <p class="muted settings-note">Tracker version <span id="appVersion">20261221-24</span></p>
+        <p class="muted settings-note">Tracker version <span id="appVersion">20261221-25</span></p>
         <h4 class="settings-subheading">Version history</h4>
         <div id="settingsVersionHistory" class="version-history version-history-compact"></div>
       </div>
@@ -392,6 +392,44 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-24", footer = "
           <input id="newNoteInput" type="text" maxlength="240" placeholder="Write future update idea…" aria-label="Future update idea" />
           <button type="submit">Add note</button>
         </form>
+        <script>
+          // Emergency Notes guard: this runs before routine.js/app.js.
+          // Even if a cached/mixed app file fails before its own listener
+          // registers, Add note can never submit/reload back to Today.
+          (function () {
+            var form = document.querySelector("#notesForm");
+            if (!form || form.dataset.notesGuard === "true") return;
+            form.dataset.notesGuard = "true";
+            form.addEventListener("submit", function (event) {
+              event.preventDefault();
+              if (window.__trackerNotesReady) return;
+              var input = document.querySelector("#newNoteInput");
+              var text = input ? input.value.trim().slice(0, 240) : "";
+              if (!text) return;
+              var note = {
+                id: "note-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8),
+                text: text,
+                done: false,
+                createdAt: new Date().toISOString()
+              };
+              var pending = Array.isArray(window.__trackerPendingNotes) ? window.__trackerPendingNotes : [];
+              pending.push(note);
+              window.__trackerPendingNotes = pending;
+              try { localStorage.setItem("tracker-pending-notes", JSON.stringify(pending)); } catch (error) {}
+              var list = document.querySelector("#notesList");
+              if (list) {
+                var item = document.createElement("li");
+                item.className = "note-item";
+                item.dataset.noteId = note.id;
+                item.textContent = note.text;
+                list.appendChild(item);
+              }
+              var empty = document.querySelector("#emptyNotes");
+              if (empty) empty.hidden = true;
+              if (input) { input.value = ""; input.focus(); }
+            }, true);
+          })();
+        </script>
         <ul id="notesList" class="notes-list"></ul>
         <p id="emptyNotes" class="muted empty-notes">No notes yet. Add your first future update idea above.</p>
       </div>

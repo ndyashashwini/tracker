@@ -4,7 +4,7 @@
 
 **Repository:** https://github.com/ndyashashwini/tracker
 
-**Current version:** 20261221-24
+**Current version:** 20261221-25
 
 A small daily-routine checklist app, made as a friendly project for practising DevOps.
 

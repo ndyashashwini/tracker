@@ -297,18 +297,33 @@ test("reminder only shows when enabled, due, unsaved, and not snoozed", () => {
 });
 
 
-test("Notes add handler is top-level and updates immediately without leaving Settings", () => {
+test("Notes add handler is early, guarded, and updates immediately without leaving Settings", () => {
   const appScript = fs.readFileSync(path.join(root, "app.js"), "utf8");
-  const addFormStart = appScript.indexOf('addForm.addEventListener("submit"');
-  const addFormEnd = appScript.indexOf("\n});\n\nfunction renderNotes()", addFormStart);
+  const template = fs.readFileSync(path.join(root, "page-template.js"), "utf8");
   const notesSubmit = appScript.indexOf('notesForm.addEventListener("submit"');
-  assert.ok(addFormStart >= 0 && addFormEnd > addFormStart);
-  assert.ok(notesSubmit > addFormEnd, "Notes submit listener must not be nested in Add-task submit");
-  assert.match(appScript.slice(addFormStart, addFormEnd), /persist\(\);\s*render\(\);\s*$/);
+  const applySettings = appScript.indexOf("function applySettings()");
+  const addFormStart = appScript.indexOf('addForm.addEventListener("submit"');
+  assert.ok(notesSubmit > 0 && notesSubmit < applySettings, "Notes listener must register early, before feature wiring");
+  assert.ok(notesSubmit < addFormStart, "Notes listener must not depend on Add-task wiring");
+  assert.match(appScript, /function normalizeNotesSafe\(notes\) \{[\s\S]*typeof window\.Routine\.normalizeNotes === "function"/);
+  assert.match(appScript, /notes: normalizeNotesSafe\(value\.notes \|\| value\.futureNotes \|\| value\.updateNotes\)/);
+  assert.equal((appScript.match(/window\.Routine\.normalizeNotes\(/g) || []).length, 1, "only the safe wrapper may call Routine.normalizeNotes");
   assert.match(appScript, /notesForm\.addEventListener\("submit", \(event\) => \{\s*event\.preventDefault\(\);/);
-  assert.match(appScript, /state\.notes = window\.Routine\.normalizeNotes\(\[[\s\S]*?newNoteInput\.value = "";\s*renderNotes\(\);\s*persist\(\);\s*if \(newNoteInput\) newNoteInput\.focus\(\);/);
-  assert.match(appScript, /note\.done = checkbox\.checked;\s*renderNotes\(\);\s*persist\(\);/);
-  assert.match(appScript, /state\.notes = state\.notes\.filter\(\(itemNote\) => itemNote\.id !== note\.id\);\s*renderNotes\(\);\s*persist\(\);/);
+  assert.match(appScript, /state\.notes = normalizeNotesSafe\(\[[\s\S]*?newNoteInput\.value = "";\s*renderNotes\(\);\s*persist\(\);/);
+  assert.match(appScript, /keepNotesSettingsOpen\(\);[\s\S]*newNoteInput\.focus\(\)/);
+  assert.match(appScript, /window\.__trackerNotesReady = true;/);
+  assert.match(appScript, /consumePendingNotes\(\)/);
+  assert.match(appScript, /tracker-pending-notes/);
+  // Inline capture guard exists before external routine/app scripts and
+  // queues/renders a note instead of ever allowing a form reload.
+  assert.ok(template.indexOf('form.dataset.notesGuard') < template.indexOf('src="${asset("routine.js")}"'));
+  assert.match(template, /form\.addEventListener\("submit", function \(event\) \{\s*event\.preventDefault\(\);/);
+  assert.match(template, /window\.__trackerPendingNotes = pending;/);
+  assert.match(template, /localStorage\.setItem\("tracker-pending-notes"/);
+  // Page/routine version consistency check.
+  assert.match(template, /data-app-version="\$\{assetVersion\}"/);
+  assert.match(appScript, /EXPECTED_APP_VERSION !== ROUTINE_APP_VERSION/);
+  assert.match(appScript, /tracker-cache-retry-/);
   assert.equal((appScript.match(/getNewSymbols = buildSymbolPicker/g) || []).length, 1);
 });
 
@@ -318,7 +333,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   const styles = fs.readFileSync(path.join(root, "styles.css"), "utf8");
   const worker = fs.readFileSync(path.join(root, "service-worker.js"), "utf8");
 
-  assert.equal(APP_VERSION, "20261221-24");
+  assert.equal(APP_VERSION, "20261221-25");
   assert.ok(WHATS_NEW.length >= 3);
   assert.match(template, /id="searchBtn"[^>]*>🔎/);
   assert.ok(template.indexOf('id="searchBtn"') < template.indexOf('id="profileBtn"'));
@@ -336,7 +351,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   assert.match(template, /Save-day reminder/);
   assert.match(template, /What's new/);
   assert.match(template, /Task deleted/);
-  assert.match(template, /20261221-24/);
+  assert.match(template, /20261221-25/);
 
   assert.match(appScript, /searchAll\(state, query, todayKey\)/);
   assert.match(appScript, /addRecentColor/);
@@ -364,7 +379,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   assert.match(styles, /\.search-line \{[^}]*border-bottom: 2px solid var\(--accent\);[^}]*background: transparent;/s);
   assert.match(styles, /html\[data-theme="dark"\] \{[^}]*--accent: #f5f3ef;[^}]*--accent-soft: #343943;/s);
   assert.doesNotMatch(styles, /#62b98d|accent-color/);
-  assert.match(worker, /tracker-v24/);
+  assert.match(worker, /tracker-v25/);
 });
 
 
@@ -578,11 +593,11 @@ test("required updates UI: reminder switch, emoji picker, calendar, backup", () 
   assert.match(template, /data-settings-section="notes"[^>]*>📝 Notes/);
   assert.ok(template.indexOf('data-settings-section="uninstall"') < template.indexOf('data-settings-section="notes"'));
   assert.match(template, /data-settings-panel="notes"[\s\S]*id="notesForm"[\s\S]*id="newNoteInput"[\s\S]*Add note[\s\S]*id="notesList"/);
-  assert.match(appScript, /notes: window\.Routine\.normalizeNotes\(value\.notes \|\| value\.futureNotes \|\| value\.updateNotes\)/);
+  assert.match(appScript, /notes: normalizeNotesSafe\(value\.notes \|\| value\.futureNotes \|\| value\.updateNotes\)/);
   assert.match(appScript, /function renderNotes\(\)/);
   assert.match(appScript, /checkbox\.className = "round-checkbox-input"/);
-  assert.match(appScript, /note\.done = checkbox\.checked;[\s\S]*persist\(\);[\s\S]*renderNotes\(\);/);
-  assert.match(appScript, /state\.notes = state\.notes\.filter[\s\S]*persist\(\);[\s\S]*renderNotes\(\);/);
+  assert.match(appScript, /note\.done = checkbox\.checked;[\s\S]*renderNotes\(\);[\s\S]*persist\(\);/);
+  assert.match(appScript, /state\.notes = normalizeNotesSafe\(state\.notes\)\.filter[\s\S]*renderNotes\(\);[\s\S]*persist\(\);/);
   assert.match(appScript, /notesForm\.addEventListener\("submit"/);
   assert.match(appScript, /async function backupData/);
   assert.match(appScript, /persist\(true\)/);
@@ -621,7 +636,7 @@ test("landing page, settings sections, calendar auto-refresh, shared version his
   assert.deepEqual(WHATS_NEW, VERSION_HISTORY[0].changes);
   assert.deepEqual(
     VERSION_HISTORY.slice(0, 4).map((entry) => entry.version),
-    ["20261221-24", "20261221-23", "20261221-22", "20261221-21"]
+    ["20261221-25", "20261221-24", "20261221-23", "20261221-22"]
   );
   assert.ok(VERSION_HISTORY.length >= 6);
   assert.match(appScript, /VERSION_HISTORY\[0\]\.changes/);
@@ -642,7 +657,7 @@ test("landing page, settings sections, calendar auto-refresh, shared version his
   assert.match(template, /Chrome Apps/);
   assert.match(template, /id="openAppGuidance"/);
   assert.match(template, /id="landingVersionHistory"/);
-  assert.match(template, /Latest version <strong>20261221-24<\/strong>/);
+  assert.match(template, /Latest version <strong>20261221-25<\/strong>/);
   assert.match(styles, /html\[data-surface="landing"\] #trackerApp/);
   assert.match(styles, /html\[data-surface="app"\] #landingPage/);
   // Landing never renders/persists the personal app
@@ -862,7 +877,7 @@ test("installed app auto update check: open/return/online, no periodic timer, ma
   assert.match(appScript, /if \(updateInitAttached\) return;/);
   assert.match(appScript, /worker\.postMessage\(\{ type: "GET_VERSION" \}, \[channel\.port2\]\)/);
   assert.match(appScript, /if \(version && version === window\.Routine\.APP_VERSION\) return null;/);
-  assert.match(worker, /const APP_VERSION = "20261221-24";/);
+  assert.match(worker, /const APP_VERSION = "20261221-25";/);
   assert.match(worker, /event\.data\.type === "GET_VERSION"[\s\S]*version: APP_VERSION/);
   assert.ok((appScript.match(/maybeShowUpdatePopup\(\);/g) || []).length >= 8);
 
@@ -898,12 +913,12 @@ test("installed app auto update check: open/return/online, no periodic timer, ma
   assert.match(appScript, /if \(refreshingForUpdate\) return;\s*refreshingForUpdate = true;\s*window\.location\.reload\(\)/);
 
   // Worker: versioned shell fetched fresh, network-first, claim in activate
-  assert.match(worker, /tracker-v24/);
-  assert.match(worker, /app\.js\?v=20261221-24/);
+  assert.match(worker, /tracker-v25/);
+  assert.match(worker, /app\.js\?v=20261221-25/);
   assert.match(worker, /new Request\(url, \{ cache: "reload" \}\)/);
   assert.match(worker, /fetch\(event\.request, \{ cache: "reload" \}\)/);
   assert.match(worker, /\.then\(\(\) => self\.clients\.claim\(\)\)/);
-  assert.match(worker, /ignoreSearch: true/);
+  assert.doesNotMatch(worker, /caches\.match\(event\.request, \{ ignoreSearch: true \}\)/);
   assert.equal((worker.match(/self\.skipWaiting\(\)/g) || []).length, 1);
 });
 

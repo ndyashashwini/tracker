@@ -15,10 +15,19 @@
     { id: "shopping", icon: "🛒", label: "Shopping" }
   ];
 
-  const APP_VERSION = "20261221-24";
+  const APP_VERSION = "20261221-25";
   // One shared list: the website landing page and the in-app What's new
   // both read VERSION_HISTORY, so they can never disagree.
   const VERSION_HISTORY = [
+    {
+      version: "20261221-25",
+      title: "Notes stay-and-save fix",
+      changes: [
+        "Adding a future update note now stays in Settings → Notes and saves immediately, even if an older cached file is mixed in",
+        "Tracker checks that its page, routine, and app files are the same version before starting",
+        "The offline cache no longer substitutes a different version of app or routine files"
+      ]
+    },
     {
       version: "20261221-24",
       title: "Notes add fix",

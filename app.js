@@ -108,12 +108,27 @@ const uninstallBtn = document.querySelector("#uninstallBtn");
 const uninstallHelp = document.querySelector("#uninstallHelp");
 const pageTabs = [...document.querySelectorAll(".page-tab")];
 
-if (!window.Routine || typeof window.Routine.localDateKey !== "function") {
-  if (!sessionStorage.getItem("tracker-cache-retry")) {
-    sessionStorage.setItem("tracker-cache-retry", "true");
-    window.location.replace("./?refresh=16");
+const EXPECTED_APP_VERSION = document.documentElement.dataset.appVersion || "";
+const ROUTINE_APP_VERSION = window.Routine && window.Routine.APP_VERSION ? window.Routine.APP_VERSION : "";
+if (!window.Routine || typeof window.Routine.localDateKey !== "function" ||
+    (EXPECTED_APP_VERSION && ROUTINE_APP_VERSION && EXPECTED_APP_VERSION !== ROUTINE_APP_VERSION)) {
+  // A cached page mixed with another version's routine.js can crash
+  // before listeners register (for example, an older routine without
+  // normalizeNotes). Reload once for the exact expected version; if it
+  // still mismatches, continue with the defensive fallbacks below
+  // instead of leaving forms such as Notes able to reload the page.
+  const retryKey = `tracker-cache-retry-${EXPECTED_APP_VERSION}-${ROUTINE_APP_VERSION || "missing"}`;
+  let alreadyRetried = false;
+  try {
+    alreadyRetried = sessionStorage.getItem(retryKey) === "true";
+    if (!alreadyRetried) sessionStorage.setItem(retryKey, "true");
+  } catch {}
+  if (!alreadyRetried && EXPECTED_APP_VERSION) {
+    window.location.replace(`./?refresh=${encodeURIComponent(EXPECTED_APP_VERSION)}`);
   }
-  throw new Error("Tracker files are updating. Please refresh once.");
+  if (!window.Routine || typeof window.Routine.localDateKey !== "function") {
+    throw new Error("Tracker files are updating. Please refresh once.");
+  }
 }
 
 
@@ -324,6 +339,30 @@ function loadJson(key, fallback) {
   }
 }
 
+function normalizeNotesSafe(notes) {
+  if (window.Routine && typeof window.Routine.normalizeNotes === "function") {
+    try { return window.Routine.normalizeNotes(notes); } catch {}
+  }
+  const seen = new Set();
+  return (Array.isArray(notes) ? notes : [])
+    .map((note, index) => {
+      if (!note || typeof note !== "object") return null;
+      const text = String(note.text || "").trim().slice(0, 240);
+      if (!text) return null;
+      let id = String(note.id || `note-${index + 1}`).trim() || `note-${index + 1}`;
+      while (seen.has(id)) id = `${id}-${index + 1}`;
+      seen.add(id);
+      return {
+        id,
+        text,
+        done: note.done === true,
+        createdAt: typeof note.createdAt === "string" ? note.createdAt : ""
+      };
+    })
+    .filter(Boolean)
+    .slice(0, 100);
+}
+
 function normalizeTask(task, referenceDate = todayKey) {
   return window.Routine.normalizeTask(task, referenceDate);
 }
@@ -418,7 +457,7 @@ function normalizeState(value, options = {}) {
         : (typeof value.current?.dailyNote === "string" ? value.current.dailyNote : (days[todayKey]?.note || ""))
     },
     days,
-    notes: window.Routine.normalizeNotes(value.notes || value.futureNotes || value.updateNotes),
+    notes: normalizeNotesSafe(value.notes || value.futureNotes || value.updateNotes),
     settings,
     updatedAt: value.updatedAt || new Date().toISOString()
   };
@@ -471,6 +510,137 @@ function saveToBrowser() {
     return true;
   } catch {
     return false;
+  }
+}
+
+
+function renderNotes() {
+  if (!notesList) return;
+  try {
+    state.notes = normalizeNotesSafe(state.notes);
+    notesList.innerHTML = "";
+    if (emptyNotes) emptyNotes.hidden = state.notes.length > 0;
+    state.notes.forEach((note) => {
+      const item = document.createElement("li");
+      item.className = "note-item";
+      item.classList.toggle("is-done", note.done);
+      item.dataset.noteId = note.id;
+
+      const checkLabel = document.createElement("label");
+      checkLabel.className = "note-check";
+      const checkbox = document.createElement("input");
+      checkbox.className = "round-checkbox-input";
+      checkbox.type = "checkbox";
+      checkbox.checked = note.done;
+      checkbox.setAttribute("aria-label", `Mark note done: ${note.text}`);
+      const round = document.createElement("span");
+      round.className = "round-checkbox";
+      round.setAttribute("aria-hidden", "true");
+      checkLabel.append(checkbox, round);
+      checkbox.addEventListener("change", () => {
+        note.done = checkbox.checked;
+        try { renderNotes(); } catch {}
+        try { persist(); } catch { saveToBrowser(); }
+      });
+
+      const text = document.createElement("span");
+      text.className = "note-text";
+      text.textContent = note.text;
+
+      const deleteBtn = document.createElement("button");
+      deleteBtn.type = "button";
+      deleteBtn.className = "note-delete-btn";
+      deleteBtn.textContent = "Delete";
+      deleteBtn.setAttribute("aria-label", `Delete note: ${note.text}`);
+      deleteBtn.addEventListener("click", () => {
+        state.notes = normalizeNotesSafe(state.notes).filter((itemNote) => itemNote.id !== note.id);
+        try { renderNotes(); } catch {}
+        try { persist(); } catch { saveToBrowser(); }
+      });
+
+      item.append(checkLabel, text, deleteBtn);
+      notesList.appendChild(item);
+    });
+  } catch {
+    // Never let a Notes render error turn Add note into a page reload.
+    // The inline guard/state already preserve the note; the next render
+    // or reopen will show the full tick/delete row.
+  }
+}
+
+function keepNotesSettingsOpen() {
+  try {
+    if (settingsOverlay) settingsOverlay.hidden = false;
+    showSettingsSection("notes");
+  } catch {}
+}
+
+function consumePendingNotes() {
+  let pending = Array.isArray(window.__trackerPendingNotes) ? window.__trackerPendingNotes : [];
+  try {
+    const stored = JSON.parse(localStorage.getItem("tracker-pending-notes") || "[]");
+    if (Array.isArray(stored)) pending = [...pending, ...stored];
+  } catch {}
+  if (!pending.length) return false;
+  const existingIds = new Set(normalizeNotesSafe(state.notes).map((note) => note.id));
+  const additions = normalizeNotesSafe(pending).filter((note) => !existingIds.has(note.id));
+  window.__trackerPendingNotes = [];
+  try { localStorage.removeItem("tracker-pending-notes"); } catch {}
+  if (!additions.length) return false;
+  state.notes = normalizeNotesSafe([...state.notes, ...additions]);
+  return true;
+}
+
+// Register Notes immediately after state/browser-save helpers, long
+// before calendar/update/settings feature wiring. The template's
+// capture-phase guard also prevents reload if this script fails earlier.
+if (notesForm && !notesForm.dataset.appNotesReady) {
+  notesForm.dataset.appNotesReady = "true";
+  notesForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const text = newNoteInput ? newNoteInput.value.trim().slice(0, 240) : "";
+    if (!text) {
+      keepNotesSettingsOpen();
+      return;
+    }
+    try {
+      state.notes = normalizeNotesSafe([
+        ...normalizeNotesSafe(state.notes),
+        {
+          id: `note-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          text,
+          done: false,
+          createdAt: new Date().toISOString()
+        }
+      ]);
+      if (newNoteInput) newNoteInput.value = "";
+      renderNotes();
+      persist();
+    } catch {
+      // Last-resort save: keep the note in state/browser storage and
+      // show it optimistically, without leaving Settings.
+      try {
+        if (!state.notes.some((note) => note.text === text)) {
+          state.notes = [...normalizeNotesSafe(state.notes), {
+            id: `note-${Date.now()}`,
+            text,
+            done: false,
+            createdAt: new Date().toISOString()
+          }];
+        }
+        saveToBrowser();
+        renderNotes();
+        if (newNoteInput) newNoteInput.value = "";
+      } catch {}
+    } finally {
+      keepNotesSettingsOpen();
+      if (newNoteInput) newNoteInput.focus();
+    }
+  });
+  window.__trackerNotesReady = true;
+  if (consumePendingNotes()) {
+    renderNotes();
+    try { persist(); } catch { saveToBrowser(); }
   }
 }
 
@@ -2944,74 +3114,6 @@ addForm.addEventListener("submit", (event) => {
   render();
 });
 
-function renderNotes() {
-  if (!notesList) return;
-  state.notes = window.Routine.normalizeNotes(state.notes);
-  notesList.innerHTML = "";
-  if (emptyNotes) emptyNotes.hidden = state.notes.length > 0;
-  state.notes.forEach((note) => {
-    const item = document.createElement("li");
-    item.className = "note-item";
-    item.classList.toggle("is-done", note.done);
-    item.dataset.noteId = note.id;
-
-    const checkLabel = document.createElement("label");
-    checkLabel.className = "note-check";
-    const checkbox = document.createElement("input");
-    checkbox.className = "round-checkbox-input";
-    checkbox.type = "checkbox";
-    checkbox.checked = note.done;
-    checkbox.setAttribute("aria-label", `Mark note done: ${note.text}`);
-    const round = document.createElement("span");
-    round.className = "round-checkbox";
-    round.setAttribute("aria-hidden", "true");
-    checkLabel.append(checkbox, round);
-    checkbox.addEventListener("change", () => {
-      note.done = checkbox.checked;
-      renderNotes();
-      persist();
-    });
-
-    const text = document.createElement("span");
-    text.className = "note-text";
-    text.textContent = note.text;
-
-    const deleteBtn = document.createElement("button");
-    deleteBtn.type = "button";
-    deleteBtn.className = "note-delete-btn";
-    deleteBtn.textContent = "Delete";
-    deleteBtn.setAttribute("aria-label", `Delete note: ${note.text}`);
-    deleteBtn.addEventListener("click", () => {
-      state.notes = state.notes.filter((itemNote) => itemNote.id !== note.id);
-      renderNotes();
-      persist();
-    });
-
-    item.append(checkLabel, text, deleteBtn);
-    notesList.appendChild(item);
-  });
-}
-
-if (notesForm) {
-  notesForm.addEventListener("submit", (event) => {
-    event.preventDefault();
-    const text = newNoteInput ? newNoteInput.value.trim().slice(0, 240) : "";
-    if (!text) return;
-    state.notes = window.Routine.normalizeNotes([
-      ...state.notes,
-      {
-        id: `note-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        text,
-        done: false,
-        createdAt: new Date().toISOString()
-      }
-    ]);
-    if (newNoteInput) newNoteInput.value = "";
-    renderNotes();
-    persist();
-    if (newNoteInput) newNoteInput.focus();
-  });
-}
 
 async function saveToday() {
   if (!(await ensureFolderForSave("saveDay"))) return { ok: false, mode: "folder-required" };

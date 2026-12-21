@@ -1,11 +1,11 @@
-const CACHE_NAME = "tracker-v24";
-const APP_VERSION = "20261221-24";
+const CACHE_NAME = "tracker-v25";
+const APP_VERSION = "20261221-25";
 const APP_SHELL = [
   "./",
   "./index.html",
-  "./styles.css?v=20261221-24",
-  "./routine.js?v=20261221-24",
-  "./app.js?v=20261221-24",
+  "./styles.css?v=20261221-25",
+  "./routine.js?v=20261221-25",
+  "./app.js?v=20261221-25",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
@@ -53,10 +53,17 @@ self.addEventListener("fetch", (event) => {
         }
         return response;
       })
-      .catch(() =>
-        caches.match(event.request, { ignoreSearch: true })
-          .then((cached) => cached || caches.match("./index.html"))
-      )
+      .catch(async () => {
+        // Exact match only for versioned JS/CSS. ignoreSearch here could
+        // silently serve an older app.js/routine.js for a newer page,
+        // which is how mixed-version runtime failures happen.
+        const exact = await caches.match(event.request);
+        if (exact) return exact;
+        if (event.request.mode === "navigate") {
+          return (await caches.match("./index.html")) || (await caches.match("./"));
+        }
+        return Response.error();
+      })
   );
 });
 
