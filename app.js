@@ -6,7 +6,7 @@ const addForm = document.querySelector("#addForm");
 const addTitle = document.querySelector("#addTitle");
 const addSection = document.querySelector("#addSection");
 const taskPage = document.querySelector("#taskPage");
-const historyPage = document.querySelector("#historyPage");
+const summaryPage = document.querySelector("#summaryPage");
 const pageTitle = document.querySelector("#pageTitle");
 const filterBar = document.querySelector("#filterBar");
 const emptyTasks = document.querySelector("#emptyTasks");
@@ -47,8 +47,12 @@ const folderRequiredOverlay = document.querySelector("#folderRequiredOverlay");
 const folderRequiredText = document.querySelector("#folderRequiredText");
 const folderRequiredChooseBtn = document.querySelector("#folderRequiredChooseBtn");
 const folderRequiredCancelBtn = document.querySelector("#folderRequiredCancelBtn");
-const historyAccordion = document.querySelector("#historyAccordion");
+const summaryAccordion = document.querySelector("#summaryAccordion");
 const streakText = document.querySelector("#streakText");
+const notesForm = document.querySelector("#notesForm");
+const newNoteInput = document.querySelector("#newNoteInput");
+const notesList = document.querySelector("#notesList");
+const emptyNotes = document.querySelector("#emptyNotes");
 const downloadExcelBtn = document.querySelector("#downloadExcelBtn");
 const downloadJsonBtn = document.querySelector("#downloadJsonBtn");
 const importJsonInput = document.querySelector("#importJsonInput");
@@ -261,12 +265,13 @@ clockPickerOverlay?.addEventListener("keydown", (event) => {
   else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
 });
 
+const SUMMARY_ICON = `<svg class="summary-icon" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><rect class="summary-bar summary-bar-one" x="6" y="26" width="7" height="14" rx="2"/><rect class="summary-bar summary-bar-two" x="17" y="18" width="7" height="22" rx="2"/><rect class="summary-bar summary-bar-three" x="28" y="10" width="7" height="30" rx="2"/><path class="summary-axis" d="M5 42 H43"/></svg>`;
 const OUTING_PLAN_ICON = `<svg class="outing-plan-icon" viewBox="0 0 100 92" aria-hidden="true" focusable="false"><path class="outing-plan-map" d="M16 42 L37 36 L57 42 L82 36 L82 64 L57 70 L37 64 L16 70 Z"/><path class="outing-plan-drop" d="M27 14 C27 -5 73 -5 73 19 C73 36 50 50 50 60 C50 50 27 36 27 19Z"/><circle class="outing-plan-drop-center" cx="50" cy="20" r="8"/></svg>`;
 const PAGE_CONFIG = {
   today: { title: "Today", addTitle: "Add an item", filters: ["important", "urgent", "time", "deadline", "study", "health", "home"] },
   study: { title: "Study", addTitle: "Add a study item", filters: ["important", "urgent", "deadline", "time", "study"] },
   outingPlan: { title: "Outing plan", addTitle: "Add an outing plan item", filters: ["shopping", "outing", "deadline", "important", "urgent", "home", "health"] },
-  history: { title: "History", addTitle: "", filters: [] }
+  summary: { title: "Summary", addTitle: "", filters: [] }
 };
 const PROFILE_EMOJIS = window.Routine.PROFILE_EMOJIS;
 const todayKey = window.Routine.localDateKey();
@@ -291,8 +296,8 @@ let pendingBackup = false;
 let persistResolvers = [];
 let searchOpen = false;
 let highlightTaskId = "";
-let highlightHistoryDate = "";
-let openHistorySection = "today";
+let highlightSummaryDate = "";
+let openSummarySection = "today";
 let highlightTimer = null;
 let deletedTaskUndo = null;
 let undoTimer = null;
@@ -371,6 +376,7 @@ function initialState() {
     outingPlanTasks: [],
     current: { date: todayKey, doneIds: oldDone, studyDoneIds: [], outingPlanDoneIds: [], dailyNote: "" },
     days: {},
+    notes: [],
     settings: normalizeSettings({ theme: oldTheme, whatsNewSeenVersion: window.Routine.APP_VERSION }),
     updatedAt: new Date().toISOString()
   };
@@ -412,6 +418,7 @@ function normalizeState(value, options = {}) {
         : (typeof value.current?.dailyNote === "string" ? value.current.dailyNote : (days[todayKey]?.note || ""))
     },
     days,
+    notes: window.Routine.normalizeNotes(value.notes || value.futureNotes || value.updateNotes),
     settings,
     updatedAt: value.updatedAt || new Date().toISOString()
   };
@@ -502,6 +509,7 @@ function applySettings() {
   renderAvatar(profileAvatar);
   renderAvatar(settingsAvatar);
   renderSettingsOptions();
+  renderNotes();
 }
 
 function renderAvatar(element) {
@@ -1035,7 +1043,7 @@ function updateFolderLocationUi() {
   if (folderLocationNote) {
     folderLocationNote.textContent = supported
       ? "Tracker can show the folder name only, not the full path. Updating the location copies current data to the new folder; the old folder stays untouched."
-      : "This device/browser does not support choosing a data folder. Use Backup now or Download Excel here; folder storage works best in Chrome on Mac.";
+      : "This device/browser does not support choosing a data folder. Use Backup data or Download data.xlsx here; folder storage works best in Chrome on Mac.";
   }
   if (updateFolderLocationBtn) {
     updateFolderLocationBtn.disabled = !supported;
@@ -1052,7 +1060,7 @@ function showStorageSetup(note = "") {
   if (storageSetupNote) storageSetupNote.textContent = note;
   if (!folderPickerSupported() && storageSetupNote) {
     storageSetupNote.textContent =
-      "This browser does not support choosing a data folder. Tracker will use browser storage here; use Backup now or Download Excel regularly. Folder storage works best in Chrome on Mac.";
+      "This browser does not support choosing a data folder. Tracker will use browser storage here; use Backup data or Download data.xlsx regularly. Folder storage works best in Chrome on Mac.";
   }
   updateFolderLocationUi();
 }
@@ -1137,7 +1145,7 @@ function showFolderRequiredPopup(action) {
   if (folderRequiredChooseBtn) folderRequiredChooseBtn.focus();
 }
 
-// Returns true when the action may proceed. Save day / Backup now are
+// Returns true when the action may proceed. Save day / Backup data are
 // gated; ordinary ticks never call this, so they are not blocked.
 async function ensureFolderForSave(action) {
   if (!folderPickerSupported()) {
@@ -1194,7 +1202,7 @@ async function initStorage() {
     updateFolderLocationUi();
     setStorageStatus(saveToBrowser()
       ? `💾 Saved in browser storage · ${formatSaveTime()}`
-      : "⚠ Browser storage unavailable. Use Backup now or Download Excel regularly.");
+      : "⚠ Browser storage unavailable. Use Backup data or Download data.xlsx regularly.");
     render();
     return;
   }
@@ -1213,7 +1221,7 @@ async function initStorage() {
   updateFolderLocationUi();
   setStorageStatus(saveToBrowser()
     ? `💾 Saved in browser storage · ${formatSaveTime()} · choose a folder for safer storage`
-    : "⚠ Browser storage unavailable. Choose a data folder to keep history safe.");
+    : "⚠ Browser storage unavailable. Choose a data folder to keep summary safe.");
   render();
 }
 
@@ -1233,7 +1241,7 @@ if (useBrowserStorageBtn) {
     updateFolderLocationUi();
     setStorageStatus(saveToBrowser()
       ? `💾 Saved in browser storage · ${formatSaveTime()}`
-      : "⚠ Browser storage unavailable. Use Backup now or Download Excel regularly.");
+      : "⚠ Browser storage unavailable. Use Backup data or Download data.xlsx regularly.");
   });
 }
 
@@ -1352,7 +1360,7 @@ async function ensureServiceWorkerRegistration() {
   if (!("serviceWorker" in navigator)) return null;
   if (!serviceWorkerRegistration) {
     serviceWorkerRegistration = await navigator.serviceWorker.register(
-      "./service-worker.js?v=20261221-22",
+      "./service-worker.js?v=20261221-23",
       { updateViaCache: "none" }
     );
   }
@@ -2102,7 +2110,7 @@ function renderSchedule() {
 
 function renderFilters() {
   filterBar.innerHTML = "";
-  if (activePage === "history") return;
+  if (activePage === "summary") return;
   const tasks = pageTasks();
   const doneIds = pageDoneIds();
   const filters = [
@@ -2134,39 +2142,39 @@ function renderFilters() {
   });
 }
 
-function historyDonut(label, percent, detail) {
+function summaryDonut(label, percent, detail) {
   const wrap = document.createElement("div");
-  wrap.className = "history-chart";
+  wrap.className = "summary-chart";
   const donut = document.createElement("div");
-  donut.className = "history-donut";
-  donut.style.setProperty("--history-percent", `${Math.max(0, Math.min(100, percent))}%`);
+  donut.className = "summary-donut";
+  donut.style.setProperty("--summary-percent", `${Math.max(0, Math.min(100, percent))}%`);
   donut.setAttribute("role", "img");
   donut.setAttribute("aria-label", `${label} ${percent}%`);
   const value = document.createElement("strong");
   value.textContent = `${percent}%`;
   donut.appendChild(value);
   const name = document.createElement("span");
-  name.className = "history-chart-label";
+  name.className = "summary-chart-label";
   name.textContent = label;
   const note = document.createElement("span");
-  note.className = "history-chart-detail";
+  note.className = "summary-chart-detail";
   note.textContent = detail;
   wrap.append(donut, name, note);
   return wrap;
 }
 
-function renderHistorySection(page, title, currentTasks, currentDoneIds) {
+function renderSummarySection(page, title, currentTasks, currentDoneIds) {
   const current = window.Routine.progress(currentTasks, currentDoneIds);
-  const summary = window.Routine.summarizePageHistory(state.days, page, todayKey, current);
+  const summary = window.Routine.summarizePageSummary(state.days, page, todayKey, current);
   const section = document.createElement("section");
-  section.className = "version-entry history-entry";
+  section.className = "version-entry summary-entry";
   const heading = document.createElement("h3");
   const toggle = document.createElement("button");
   toggle.type = "button";
-  toggle.className = "version-toggle history-toggle";
-  const isOpen = openHistorySection === page;
+  toggle.className = "version-toggle summary-toggle";
+  const isOpen = openSummarySection === page;
   toggle.setAttribute("aria-expanded", String(isOpen));
-  toggle.setAttribute("aria-controls", `historyPanel-${page}`);
+  toggle.setAttribute("aria-controls", `summaryPanel-${page}`);
   const titleSpan = document.createElement("span");
   titleSpan.textContent = title;
   const chevron = document.createElement("span");
@@ -2175,28 +2183,28 @@ function renderHistorySection(page, title, currentTasks, currentDoneIds) {
   chevron.textContent = "⌄";
   toggle.append(titleSpan, chevron);
   toggle.addEventListener("click", () => {
-    openHistorySection = openHistorySection === page ? "" : page;
-    renderHistory();
+    openSummarySection = openSummarySection === page ? "" : page;
+    renderSummary();
   });
   heading.appendChild(toggle);
 
   const panel = document.createElement("div");
-  panel.id = `historyPanel-${page}`;
-  panel.className = "version-panel history-panel";
+  panel.id = `summaryPanel-${page}`;
+  panel.className = "version-panel summary-panel";
   panel.hidden = !isOpen;
 
   const charts = document.createElement("div");
-  charts.className = "history-charts";
+  charts.className = "summary-charts";
   charts.append(
-    historyDonut("Daily", summary.daily.percent, summary.daily.saved ? `${summary.daily.done}/${summary.daily.total} saved` : `${summary.daily.done}/${summary.daily.total} today`),
-    historyDonut("Weekly", summary.weekly.percent, `${summary.weekly.savedDays} saved day${summary.weekly.savedDays === 1 ? "" : "s"}`),
-    historyDonut("Monthly", summary.monthly.percent, `${summary.monthly.savedDays} saved day${summary.monthly.savedDays === 1 ? "" : "s"}`)
+    summaryDonut("Daily", summary.daily.percent, summary.daily.saved ? `${summary.daily.done}/${summary.daily.total} saved` : `${summary.daily.done}/${summary.daily.total} today`),
+    summaryDonut("Weekly", summary.weekly.percent, `${summary.weekly.savedDays} saved day${summary.weekly.savedDays === 1 ? "" : "s"}`),
+    summaryDonut("Monthly", summary.monthly.percent, `${summary.monthly.savedDays} saved day${summary.monthly.savedDays === 1 ? "" : "s"}`)
   );
   panel.appendChild(charts);
 
   const entries = [...summary.entries].sort((a, b) => b.date.localeCompare(a.date));
   const list = document.createElement("div");
-  list.className = "history-list";
+  list.className = "summary-list";
   if (!entries.length) {
     const empty = document.createElement("p");
     empty.className = "muted";
@@ -2207,9 +2215,9 @@ function renderHistorySection(page, title, currentTasks, currentDoneIds) {
   }
   entries.forEach((day) => {
     const row = document.createElement("div");
-    row.className = "history-row";
-    if (page === "today") row.dataset.historyDate = day.date;
-    row.classList.toggle("is-highlighted", page === "today" && highlightHistoryDate === day.date);
+    row.className = "summary-row";
+    if (page === "today") row.dataset.summaryDate = day.date;
+    row.classList.toggle("is-highlighted", page === "today" && highlightSummaryDate === day.date);
     const dateWrap = document.createElement("span");
     const date = document.createElement("span");
     date.textContent = new Date(`${day.date}T00:00:00`).toLocaleDateString(undefined, {
@@ -2218,7 +2226,7 @@ function renderHistorySection(page, title, currentTasks, currentDoneIds) {
     dateWrap.appendChild(date);
     if (day.note) {
       const note = document.createElement("span");
-      note.className = "history-note";
+      note.className = "summary-note";
       note.textContent = `📝 ${day.note}`;
       dateWrap.appendChild(note);
     }
@@ -2230,7 +2238,7 @@ function renderHistorySection(page, title, currentTasks, currentDoneIds) {
   panel.appendChild(list);
 
   const consistencyTitle = document.createElement("h4");
-  consistencyTitle.className = "history-consistency-title";
+  consistencyTitle.className = "summary-consistency-title";
   consistencyTitle.textContent = "Task consistency · last 7 saved days";
   panel.appendChild(consistencyTitle);
   const consistency = document.createElement("div");
@@ -2257,13 +2265,13 @@ function renderHistorySection(page, title, currentTasks, currentDoneIds) {
   return section;
 }
 
-function renderHistory() {
+function renderSummary() {
   const streak = window.Routine.streak(state.days, todayKey);
   streakText.textContent = streak ? `🔥 ${streak} day streak` : "";
-  historyAccordion.innerHTML = "";
-  historyAccordion.append(
-    renderHistorySection("today", "📅 Today history", state.tasks, state.current.doneIds),
-    renderHistorySection("study", "📚 Study history", state.studyTasks, state.current.studyDoneIds)
+  summaryAccordion.innerHTML = "";
+  summaryAccordion.append(
+    renderSummarySection("today", "📅 Today summary", state.tasks, state.current.doneIds),
+    renderSummarySection("study", "📚 Study summary", state.studyTasks, state.current.studyDoneIds)
   );
 }
 
@@ -2538,7 +2546,7 @@ function renderTask(item) {
     deleteBtn.className = "danger-btn";
     deleteBtn.textContent = "Delete task";
     deleteBtn.addEventListener("click", () => {
-      if (!window.confirm(`Delete "${item.title}"? Saved history will not change.`)) return;
+      if (!window.confirm(`Delete "${item.title}"? Saved summary will not change.`)) return;
       const page = activePage;
       const index = pageTasks(page).findIndex((candidate) => candidate.id === item.id);
       const wasDone = pageDoneIds(page).includes(item.id);
@@ -2624,18 +2632,18 @@ function render() {
     tab.setAttribute("aria-pressed", String(selected));
   });
 
-  const isHistory = activePage === "history";
+  const isSummary = activePage === "summary";
   if (searchPanel) searchPanel.hidden = !searchOpen;
   if (searchBtn) searchBtn.setAttribute("aria-expanded", String(searchOpen));
-  taskPage.hidden = isHistory || searchOpen;
-  addSection.hidden = isHistory || searchOpen;
-  historyPage.hidden = !isHistory || searchOpen;
+  taskPage.hidden = isSummary || searchOpen;
+  addSection.hidden = isSummary || searchOpen;
+  summaryPage.hidden = !isSummary || searchOpen;
   if (dailyNoteWrap) dailyNoteWrap.hidden = activePage !== "today";
   if (dailyNoteInput && document.activeElement !== dailyNoteInput) {
     dailyNoteInput.value = state.current.dailyNote || "";
   }
   const newDueDateWrap = document.querySelector("#newDueDateWrap");
-  if (newDueDateWrap) newDueDateWrap.hidden = activePage === "today" || activePage === "history";
+  if (newDueDateWrap) newDueDateWrap.hidden = activePage === "today" || activePage === "summary";
 
   const result = window.Routine.progress(state.tasks, state.current.doneIds);
   progressFill.style.width = `${result.percent}%`;
@@ -2643,8 +2651,8 @@ function render() {
 
   checkSaveDayReminder();
   if (searchOpen) renderSearchResults();
-  if (isHistory) {
-    renderHistory();
+  if (isSummary) {
+    renderSummary();
     maybeShowUpdatePopup();
     return;
   }
@@ -2686,19 +2694,19 @@ function openSearchResult(result) {
   activeFilter = "all";
   editingId = null;
   highlightTaskId = result.id || "";
-  highlightHistoryDate = result.date || "";
-  if (result.page === "history") openHistorySection = "today";
+  highlightSummaryDate = result.date || "";
+  if (result.page === "summary") openSummarySection = "today";
   render();
   requestAnimationFrame(() => {
     const selector = result.date
-      ? `[data-history-date="${CSS.escape(result.date)}"]`
+      ? `[data-summary-date="${CSS.escape(result.date)}"]`
       : `li[data-task-id="${CSS.escape(result.id)}"]`;
     document.querySelector(selector)?.scrollIntoView({ behavior: "smooth", block: "center" });
   });
   clearTimeout(highlightTimer);
   highlightTimer = setTimeout(() => {
     highlightTaskId = "";
-    highlightHistoryDate = "";
+    highlightSummaryDate = "";
     render();
   }, 3000);
 }
@@ -2715,12 +2723,13 @@ function renderSearchResults() {
     return;
   }
   const grouped = window.Routine.searchAll(state, query, todayKey);
-  const labels = { today: "📅 Today", study: "📚 Study", outingPlan: "Outing plan", history: "📊 History" };
+  const labels = { today: "📅 Today", study: "📚 Study", outingPlan: "Outing plan", summary: "Summary" };
   Object.entries(grouped).forEach(([page, results]) => {
     const group = document.createElement("div");
     group.className = "search-group";
     const heading = document.createElement("h3");
     if (page === "outingPlan") heading.innerHTML = `${OUTING_PLAN_ICON}<span>Outing plan</span>`;
+    else if (page === "summary") heading.innerHTML = `${SUMMARY_ICON}<span>Summary</span>`;
     else heading.textContent = labels[page];
     group.appendChild(heading);
     if (!results.length) {
@@ -2796,7 +2805,7 @@ addForm.addEventListener("submit", (event) => {
   const description = document.querySelector("#newDescription").value.trim();
   const dueDate = document.querySelector("#newDueDate")?.value || "";
   const keepForNextDay = document.querySelector("#newKeepForNextDay")?.checked !== false;
-  if (!title || activePage === "history") return;
+  if (!title || activePage === "summary") return;
   pageTasks().push(normalizeTask({
     id: `custom-${Date.now()}-${Math.random().toString(16).slice(2)}`,
     title,
@@ -2815,7 +2824,77 @@ addForm.addEventListener("submit", (event) => {
   ["#newStartTime", "#newEndTime"].forEach((selector) => updateClockButton(document.querySelector(selector)));
   const keepInput = document.querySelector("#newKeepForNextDay");
   if (keepInput) keepInput.checked = true;
-  getNewSymbols = buildSymbolPicker(document.querySelector("#newSymbols"));
+  
+function renderNotes() {
+  if (!notesList) return;
+  state.notes = window.Routine.normalizeNotes(state.notes);
+  notesList.innerHTML = "";
+  if (emptyNotes) emptyNotes.hidden = state.notes.length > 0;
+  state.notes.forEach((note) => {
+    const item = document.createElement("li");
+    item.className = "note-item";
+    item.classList.toggle("is-done", note.done);
+    item.dataset.noteId = note.id;
+
+    const checkLabel = document.createElement("label");
+    checkLabel.className = "note-check";
+    const checkbox = document.createElement("input");
+    checkbox.className = "round-checkbox-input";
+    checkbox.type = "checkbox";
+    checkbox.checked = note.done;
+    checkbox.setAttribute("aria-label", `Mark note done: ${note.text}`);
+    const round = document.createElement("span");
+    round.className = "round-checkbox";
+    round.setAttribute("aria-hidden", "true");
+    checkLabel.append(checkbox, round);
+    checkbox.addEventListener("change", () => {
+      note.done = checkbox.checked;
+      persist();
+      renderNotes();
+    });
+
+    const text = document.createElement("span");
+    text.className = "note-text";
+    text.textContent = note.text;
+
+    const deleteBtn = document.createElement("button");
+    deleteBtn.type = "button";
+    deleteBtn.className = "note-delete-btn";
+    deleteBtn.textContent = "Delete";
+    deleteBtn.setAttribute("aria-label", `Delete note: ${note.text}`);
+    deleteBtn.addEventListener("click", () => {
+      state.notes = state.notes.filter((itemNote) => itemNote.id !== note.id);
+      persist();
+      renderNotes();
+    });
+
+    item.append(checkLabel, text, deleteBtn);
+    notesList.appendChild(item);
+  });
+}
+
+if (notesForm) {
+  notesForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const text = newNoteInput ? newNoteInput.value.trim().slice(0, 240) : "";
+    if (!text) return;
+    state.notes = window.Routine.normalizeNotes([
+      ...state.notes,
+      {
+        id: `note-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        text,
+        done: false,
+        createdAt: new Date().toISOString()
+      }
+    ]);
+    if (newNoteInput) newNoteInput.value = "";
+    persist();
+    renderNotes();
+    if (newNoteInput) newNoteInput.focus();
+  });
+}
+
+getNewSymbols = buildSymbolPicker(document.querySelector("#newSymbols"));
   persist();
   render();
 });
@@ -2857,28 +2936,28 @@ function downloadFile(fileName, contents, type) {
 
 downloadExcelBtn.addEventListener("click", () => {
   downloadFile(
-    `tracker-history-${todayKey}.xlsx`,
+    "tracker-data.xlsx",
     window.Routine.buildExcelWorkbook(state.days),
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
   );
-  setStorageStatus(`💾 Excel downloaded · ${formatSaveTime()}`);
+  setStorageStatus(`💾 data.xlsx downloaded · ${formatSaveTime()}`);
 });
 downloadJsonBtn.addEventListener("click", () => {
-  downloadFile(`tracker-backup-${todayKey}.json`, JSON.stringify(state, null, 2), "application/json;charset=utf-8");
-  setStorageStatus(`💾 Backup JSON downloaded · ${formatSaveTime()}`);
+  downloadFile("tracker-data.json", JSON.stringify(state, null, 2), "application/json;charset=utf-8");
+  setStorageStatus(`💾 data.json downloaded · ${formatSaveTime()}`);
 });
-async function backupNow() {
-  if (!(await ensureFolderForSave("backupNow"))) return;
-  downloadFile(`tracker-backup-${todayKey}.json`, JSON.stringify(state, null, 2), "application/json;charset=utf-8");
+async function backupData() {
+  if (!(await ensureFolderForSave("backupData"))) return;
+  downloadFile("tracker-data.json", JSON.stringify(state, null, 2), "application/json;charset=utf-8");
   if (storageMode === "folder" && dataFolderHandle) {
     const result = await persist(true);
-    if (result.ok) setStorageStatus(`💾 Backup downloaded and saved to ${dataFolderHandle.name}/backups · ${formatSaveTime()}`);
+    if (result.ok) setStorageStatus(`💾 Data backup downloaded and saved to ${dataFolderHandle.name}/backups · ${formatSaveTime()}`);
   } else {
-    setStorageStatus(`💾 Backup JSON downloaded · ${formatSaveTime()}`);
+    setStorageStatus(`💾 data.json downloaded · ${formatSaveTime()}`);
   }
 }
-document.querySelectorAll(".backup-now-btn").forEach((button) => {
-  button.addEventListener("click", backupNow);
+document.querySelectorAll(".backup-data-btn").forEach((button) => {
+  button.addEventListener("click", backupData);
 });
 importJsonInput.addEventListener("change", async () => {
   const file = importJsonInput.files && importJsonInput.files[0];
@@ -2893,7 +2972,7 @@ importJsonInput.addEventListener("change", async () => {
     render();
     if (result.ok) setStorageStatus(`💾 Tracker data imported and saved · ${formatSaveTime()}`);
   } catch {
-    setStorageStatus("Import failed. Please choose a valid Tracker JSON backup.");
+    setStorageStatus("Import failed. Please choose a valid Tracker data.json file.");
   } finally {
     importJsonInput.value = "";
   }

@@ -1,4 +1,4 @@
-function renderPage({ assetBase = "./", assetVersion = "20261221-22", footer = "" } = {}) {
+function renderPage({ assetBase = "./", assetVersion = "20261221-23", footer = "" } = {}) {
   const asset = (file) => `${assetBase}${file}?v=${assetVersion}`;
   return `<!DOCTYPE html>
 <html lang="en" data-theme="light">
@@ -33,7 +33,7 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-22", footer = "
       <img class="landing-icon" src="${assetBase}icons/icon-192.png" alt="" width="72" height="72" />
       <p class="eyebrow">Your calm daily companion</p>
       <h1>Tracker 🌸</h1>
-      <p class="landing-summary">Daily routine, study, outing plan tasks, calendar calls, and improvement history in one calm app. This website is only for information — the full Tracker app opens from its installed icon, so your tasks and personal data never show here.</p>
+      <p class="landing-summary">Daily routine, study, outing plan tasks, calendar calls, and improvement summary in one calm app. This website is only for information — the full Tracker app opens from its installed icon, so your tasks and personal data never show here.</p>
       <div class="landing-install">
         <button id="installBtn" class="install-btn" type="button" hidden>Install Tracker</button>
         <p id="installStatus" class="install-status" hidden>✓ Tracker is already installed on this device.</p>
@@ -48,7 +48,7 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-22", footer = "
         <article class="landing-picture"><h3>📅 Today</h3><div class="mock-screen"><span>✓ Morning class</span><span>○ Cook before 11</span><span>○ Workout</span></div><p>Routine bubbles, round checks, drag and place.</p></article>
         <article class="landing-picture"><h3>📚 Study</h3><div class="mock-screen"><span>○ Practice</span><span>○ Assignment</span><span class="mock-accent">Due Tomorrow</span></div><p>Class practice, symbols, and due dates.</p></article>
         <article class="landing-picture"><h3><svg class="outing-plan-icon" viewBox="0 0 100 92" aria-hidden="true" focusable="false"><path class="outing-plan-map" d="M16 42 L37 36 L57 42 L82 36 L82 64 L57 70 L37 64 L16 70 Z"/><path class="outing-plan-drop" d="M27 14 C27 -5 73 -5 73 19 C73 36 50 50 50 60 C50 50 27 36 27 19Z"/><circle class="outing-plan-drop-center" cx="50" cy="20" r="8"/></svg>Outing plan</h3><div class="mock-screen"><span>○ Buy vegetables</span><span>○ Doctor visit</span><span>○ Pay bill</span></div><p>Shopping, outing, and deadline tasks.</p></article>
-        <article class="landing-picture landing-picture-dark"><h3>🕰️📊 History</h3><div class="mock-screen"><strong class="mock-percent">72%</strong><span>This week · +8%</span><span>🔥 5 day streak</span></div><p>Weekly improvement, consistency, and streak.</p></article>
+        <article class="landing-picture landing-picture-dark"><h3><svg class="summary-icon" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><rect class="summary-bar summary-bar-one" x="6" y="26" width="7" height="14" rx="2"/><rect class="summary-bar summary-bar-two" x="17" y="18" width="7" height="22" rx="2"/><rect class="summary-bar summary-bar-three" x="28" y="10" width="7" height="30" rx="2"/><path class="summary-axis" d="M5 42 H43"/></svg>Summary</h3><div class="mock-screen"><strong class="mock-percent">72%</strong><span>This week · +8%</span><span>🔥 5 day streak</span></div><p>Weekly improvement, consistency, and streak.</p></article>
         <article class="landing-picture"><h3>📅 Calendar</h3><div class="mock-screen"><span>10:00 Team call</span><span>⚠️ Overlap warning</span><span>Move / Keep both</span></div><p>Read-only Google schedule with overlap help.</p></article>
         <article class="landing-picture"><h3>🌸 Profile</h3><div class="mock-screen"><span>Emoji / photo</span><span>Colour · fonts</span><span>Light / Dark</span></div><p>Make Tracker yours, inside the installed app.</p></article>
       </div>
@@ -60,7 +60,7 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-22", footer = "
       <ul class="landing-uses">
         <li>Follow your morning class, cooking before 11, practice, workout, evening discussion, and dinner routine.</li>
         <li>Keep study and outing plan tasks separate, with symbols, filters, due dates, and common search.</li>
-        <li>Save each day and watch History, streak, consistency, and weekly improvement grow.</li>
+        <li>Save each day and watch Summary, streak, consistency, and weekly improvement grow.</li>
         <li>See Google Calendar calls beside your tasks and decide what to do if times overlap.</li>
         <li>Keep data in your chosen TrackerData folder, with backup, export, and restore.</li>
       </ul>
@@ -76,7 +76,7 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-22", footer = "
 
     <section class="landing-card" aria-labelledby="landingVersionsTitle">
       <h2 id="landingVersionsTitle">Version history</h2>
-      <p class="muted">Latest version <strong>20261221-22</strong>. Tap a version to open or close what changed.</p>
+      <p class="muted">Latest version <strong>20261221-23</strong>. Tap a version to open or close what changed.</p>
       <div id="landingVersionHistory" class="version-history"></div>
     </section>
   </main>
@@ -113,13 +113,13 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-22", footer = "
       <button type="button" class="page-tab is-active" data-page="today" aria-pressed="true">📅 Today</button>
       <button type="button" class="page-tab" data-page="study" aria-pressed="false">📚 Study</button>
       <button type="button" class="page-tab" data-page="outingPlan" aria-pressed="false"><svg class="outing-plan-icon" viewBox="0 0 100 92" aria-hidden="true" focusable="false"><path class="outing-plan-map" d="M16 42 L37 36 L57 42 L82 36 L82 64 L57 70 L37 64 L16 70 Z"/><path class="outing-plan-drop" d="M27 14 C27 -5 73 -5 73 19 C73 36 50 50 50 60 C50 50 27 36 27 19Z"/><circle class="outing-plan-drop-center" cx="50" cy="20" r="8"/></svg>Outing plan</button>
-      <button type="button" class="page-tab" data-page="history" aria-pressed="false">📊 History</button>
+      <button type="button" class="page-tab" data-page="summary" aria-pressed="false"><svg class="summary-icon" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><rect class="summary-bar summary-bar-one" x="6" y="26" width="7" height="14" rx="2"/><rect class="summary-bar summary-bar-two" x="17" y="18" width="7" height="22" rx="2"/><rect class="summary-bar summary-bar-three" x="28" y="10" width="7" height="30" rx="2"/><path class="summary-axis" d="M5 42 H43"/></svg>Summary</button>
     </nav>
 
     <section id="searchPanel" class="search-panel" hidden aria-label="Search all Tracker tabs">
       <div class="search-line">
         <span aria-hidden="true">🔎</span>
-        <input id="searchInput" type="search" placeholder="Search Today, Study, Outing plan, History" aria-label="Search Today, Study, Outing plan, and History" />
+        <input id="searchInput" type="search" placeholder="Search Today, Study, Outing plan, Summary" aria-label="Search Today, Study, Outing plan, and Summary" />
         <button id="closeSearchBtn" class="plain-btn" type="button" aria-label="Close search">✕</button>
       </div>
       <div id="searchResults" class="search-results"></div>
@@ -185,12 +185,12 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-22", footer = "
       </form>
     </section>
 
-    <section id="historyPage" class="card page-panel" hidden>
+    <section id="summaryPage" class="card page-panel" hidden>
       <div class="toolbar">
-        <h2>🕰️📊 History</h2>
+        <h2><svg class="summary-icon" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><rect class="summary-bar summary-bar-one" x="6" y="26" width="7" height="14" rx="2"/><rect class="summary-bar summary-bar-two" x="17" y="18" width="7" height="22" rx="2"/><rect class="summary-bar summary-bar-three" x="28" y="10" width="7" height="30" rx="2"/><path class="summary-axis" d="M5 42 H43"/></svg>Summary</h2>
         <span id="streakText" class="streak"></span>
       </div>
-      <div id="historyAccordion" class="history-accordion"></div>
+      <div id="summaryAccordion" class="summary-accordion"></div>
     </section>
 
     <footer>${footer}</footer>
@@ -221,6 +221,7 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-22", footer = "
           <button type="button" class="settings-nav-btn" data-settings-section="data" aria-pressed="false">💾 Data &amp; Backup</button>
           <button type="button" class="settings-nav-btn" data-settings-section="app" aria-pressed="false">🧾 App &amp; Version</button>
           <button type="button" class="settings-nav-btn settings-nav-danger" data-settings-section="uninstall" aria-pressed="false">🗑 Uninstall</button>
+          <button type="button" class="settings-nav-btn" data-settings-section="notes" aria-pressed="false">📝 Notes</button>
         </nav>
         <div class="settings-panels">
       <div class="settings-panel-section is-active" data-settings-panel="profile">
@@ -338,7 +339,7 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-22", footer = "
       <div class="settings-panel-section" data-settings-panel="data" hidden>
       <div class="settings-section">
         <h3>Data &amp; Backup</h3>
-        <p class="muted settings-note">Your TrackerData folder, Save day history, and last saved status stay as they are. Download Excel has Today, Study, and Outing plan sheets. Backup and download controls are here only.</p>
+        <p class="muted settings-note">Your TrackerData folder, Save day summary, and last saved status stay as they are. Download data.xlsx has Today, Study, and Outing plan sheets. Backup and download controls are here only.</p>
         <h4 class="settings-subheading">Database folder</h4>
         <p id="folderLocationStatus" class="muted settings-note" role="status">📁 Folder location: <strong id="folderLocationName">Not chosen</strong> · <span id="folderLocationState">Not chosen</span></p>
         <p id="folderLocationNote" class="muted settings-note">Tracker can show the folder name only, not the full path. Updating the location copies current data to the new folder; the old folder stays untouched.</p>
@@ -346,12 +347,12 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-22", footer = "
           <button id="updateFolderLocationBtn" class="secondary" type="button">Update folder location</button>
         </div>
         <h4 class="settings-subheading">Backup before sync</h4>
-        <p class="muted settings-note">Make a backup before future Firebase sync. Backup now downloads JSON and also saves a dated folder backup if your TrackerData folder is connected.</p>
+        <p class="muted settings-note">Make a backup before future Firebase sync. Backup data downloads data.json and also saves a dated folder backup if your TrackerData folder is connected.</p>
         <div class="button-row">
-          <button class="secondary backup-now-btn" type="button">Backup now</button>
-          <label class="import-label secondary" for="importJsonInput">Restore backup</label>
-          <button id="downloadExcelBtn" class="secondary" type="button">Download Excel</button>
-          <button id="downloadJsonBtn" class="secondary" type="button">Download JSON backup</button>
+          <button class="secondary backup-data-btn" type="button">Backup data</button>
+          <label class="import-label secondary" for="importJsonInput">Restore data</label>
+          <button id="downloadExcelBtn" class="secondary" type="button">Download data.xlsx</button>
+          <button id="downloadJsonBtn" class="secondary" type="button">Download data.json</button>
           <input id="importJsonInput" type="file" accept="application/json,.json" hidden />
         </div>
       </div>
@@ -367,7 +368,7 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-22", footer = "
         <p id="updateStatus" class="update-status" role="status">Checking for updates…</p>
         <p id="updateLastChecked" class="muted settings-note"></p>
         <p class="muted settings-note">Tracker also checks automatically when the app opens, when you return to it, and when you are back online. It does not keep checking periodically.</p>
-        <p class="muted settings-note">Tracker version <span id="appVersion">20261221-22</span></p>
+        <p class="muted settings-note">Tracker version <span id="appVersion">20261221-23</span></p>
         <h4 class="settings-subheading">Version history</h4>
         <div id="settingsVersionHistory" class="version-history version-history-compact"></div>
       </div>
@@ -381,6 +382,18 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-22", footer = "
           <p>Tracker cannot uninstall itself directly. On your Mac, open Finder → Applications → Chrome Apps, right-click Tracker, and choose the uninstall/remove option shown by Chrome.</p>
           <p>Your chosen TrackerData folder will remain safe unless you delete it yourself.</p>
         </div>
+      </div>
+      </div>
+      <div class="settings-panel-section" data-settings-panel="notes" hidden>
+      <div class="settings-section notes-section">
+        <h3>📝 Notes</h3>
+        <p class="muted settings-note">Future updates you want. Write them here and check with Buddy later when you have time.</p>
+        <form id="notesForm" class="notes-form">
+          <input id="newNoteInput" type="text" maxlength="240" placeholder="Write future update idea…" aria-label="Future update idea" />
+          <button type="submit">Add note</button>
+        </form>
+        <ul id="notesList" class="notes-list"></ul>
+        <p id="emptyNotes" class="muted empty-notes">No notes yet. Add your first future update idea above.</p>
       </div>
       </div>
         </div>

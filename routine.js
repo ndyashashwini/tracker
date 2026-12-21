@@ -15,20 +15,30 @@
     { id: "shopping", icon: "🛒", label: "Shopping" }
   ];
 
-  const APP_VERSION = "20261221-22";
+  const APP_VERSION = "20261221-23";
   // One shared list: the website landing page and the in-app What's new
   // both read VERSION_HISTORY, so they can never disagree.
   const VERSION_HISTORY = [
     {
+      version: "20261221-23",
+      title: "Summary, meaningful data names + Notes",
+      changes: [
+        "History is now Summary everywhere in the app, with a small bar-chart icon in the tab, heading, landing picture, and search",
+        "Today summary and Study summary dropdowns keep daily, weekly, and monthly donut charts; saved days migrate safely",
+        "Data & Backup buttons are Backup data, Restore data, Download data.xlsx, and Download data.json",
+        "Settings has 📝 Notes below Uninstall for future update ideas; add, tick when done, or delete, saved with Tracker data"
+      ]
+    },
+    {
       version: "20261221-22",
-      title: "History charts, Excel download + folder location",
+      title: "Summary charts, data.xlsx download + folder location",
       changes: [
         "Saved status shows only at the top, with no duplicate line at the bottom",
         "Save day is on Today, Study, and Outing plan; one tap saves the full day for all pages",
-        "History has Today and Study dropdowns with daily, weekly, and monthly donut charts; Today opens by default and Outing plan data still saves quietly in the background",
-        "Download Excel gives one file with Today, Study, and Outing plan sheets from Profile → Data & Backup only; no CSV or duplicate backup controls",
+        "Summary has Today and Study dropdowns with daily, weekly, and monthly donut charts; Today opens by default and Outing plan data still saves quietly in the background",
+        "Download data.xlsx gives one file with Today, Study, and Outing plan sheets from Profile → Data & Backup only; no CSV or duplicate backup controls",
         "Profile → Data & Backup shows the database folder name and Connected / Not chosen / Permission needed status, with Update folder location always visible",
-        "Save day and Backup now ask to choose a database folder first if none is connected; normal ticks are not blocked"
+        "Save day and Backup data ask to choose a database folder first if none is connected; normal ticks are not blocked"
       ]
     },
     {
@@ -36,7 +46,7 @@
       title: "Outing plan + Budget connector",
       changes: [
         "Life page is now Outing plan everywhere, with the same UI and task bubbles",
-        "Tab symbols are 📅 Today, 📚 Study, a small map-and-location-drop Outing plan icon, and 📊 History; the History heading is 🕰️📊 History",
+        "Tab symbols are 📅 Today, 📚 Study, a small map-and-location-drop Outing plan icon, and a bar-chart Summary icon",
         "A small Budget app connector sits near the Outing plan heading, grey for now until the Budget app link is ready",
         "No expenses or amount fields inside Tracker; Budget stays a separate app"
       ]
@@ -123,14 +133,14 @@
         "Remind me to save the day 🔔 switch with editable time",
         "Emoji picker with last 4 recent emojis; profile name is mandatory",
         "Task start/end times and read-only Google Calendar with overlap warning",
-        "Backup now and Restore backup"
+        "Backup data and Restore data"
       ]
     },
     {
       version: "20261221-11",
       title: "Search, colours, and improvement",
       changes: [
-        "Common search across Today, Study, Outing plan, and History",
+        "Common search across Today, Study, Outing plan, and Summary",
         "Last 4 recent colours plus custom colour; dark mode colour lock",
         "Keep for next day, round checkboxes, undo delete, due dates",
         "Weekly improvement, daily note, and text size"
@@ -140,7 +150,7 @@
       version: "20261221-10",
       title: "Pages, symbols, and settings",
       changes: [
-        "Today, Study, Outing plan, and History pages with one top tab bar",
+        "Today, Study, Outing plan, and Summary pages with one top tab bar",
         "Profile/settings in the installed app; installed line only on the website",
         "Task symbols, filters, plain Edit, and whole-bubble drag",
         "Two font choices, light/dark switch, and update button"
@@ -159,7 +169,7 @@
       title: "Tracker becomes an installable app",
       changes: [
         "Renamed to Tracker with its own icon and standalone app window",
-        "Save day history, streak, consistency, export/import",
+        "Save day summary, streak, consistency, export/import",
         "Choose a TrackerData folder so clearing browser history keeps data safe",
         "Drag-and-place task bubbles"
       ]
@@ -749,7 +759,28 @@
       .sort((a, b) => a.date.localeCompare(b.date));
   }
 
-  function summarizeHistory(days, todayKey, range) {
+  function normalizeNotes(notes) {
+    const seen = new Set();
+    return (Array.isArray(notes) ? notes : [])
+      .map((note, index) => {
+        if (!note || typeof note !== "object") return null;
+        const text = String(note.text || note.title || "").trim().slice(0, 240);
+        if (!text) return null;
+        let id = String(note.id || `note-${index + 1}`).trim() || `note-${index + 1}`;
+        while (seen.has(id)) id = `${id}-${index + 1}`;
+        seen.add(id);
+        return {
+          id,
+          text,
+          done: note.done === true,
+          createdAt: typeof note.createdAt === "string" ? note.createdAt : ""
+        };
+      })
+      .filter(Boolean)
+      .slice(0, 100);
+  }
+
+  function summarizeSummary(days, todayKey, range) {
     const entries = recentDays(days, todayKey, range);
     const average = entries.length
       ? Math.round(entries.reduce((sum, day) => sum + day.percent, 0) / entries.length)
@@ -758,7 +789,7 @@
   }
 
 
-  function summarizePageHistory(days, page, todayKey, currentProgress = null) {
+  function summarizePageSummary(days, page, todayKey, currentProgress = null) {
     const entries = Object.values(days || {})
       .filter((day) => day.date <= todayKey)
       .sort((a, b) => a.date.localeCompare(b.date))
@@ -835,7 +866,7 @@
 
   function searchAll(state = {}, query = "", todayKey = localDateKey()) {
     const needle = String(query || "").trim().toLowerCase();
-    const grouped = { today: [], study: [], outingPlan: [], history: [] };
+    const grouped = { today: [], study: [], outingPlan: [], summary: [] };
     if (!needle) return grouped;
     const pages = [
       ["today", state.tasks],
@@ -877,8 +908,8 @@
         ].join(" ")).join(" ");
         const haystack = [day.date, dateLabel, day.note, taskText].join(" ").toLowerCase();
         if (haystack.includes(needle)) {
-          grouped.history.push({
-            page: "history",
+          grouped.summary.push({
+            page: "summary",
             date: day.date,
             title: dateLabel,
             detail: [day.note, `${day.percent}% (${day.done}/${day.total})`].filter(Boolean).join(" · ")
@@ -1139,8 +1170,9 @@
     createDaySnapshot,
     pageSnapshot,
     recentDays,
-    summarizeHistory,
-    summarizePageHistory,
+    summarizeSummary,
+    summarizePageSummary,
+    normalizeNotes,
     taskConsistency,
     streak,
     moveItem,
