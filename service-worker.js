@@ -1,10 +1,10 @@
-const CACHE_NAME = "tracker-v20";
+const CACHE_NAME = "tracker-v21";
 const APP_SHELL = [
   "./",
   "./index.html",
-  "./styles.css?v=20261221-20",
-  "./routine.js?v=20261221-20",
-  "./app.js?v=20261221-20",
+  "./styles.css?v=20261221-21",
+  "./routine.js?v=20261221-21",
+  "./app.js?v=20261221-21",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",

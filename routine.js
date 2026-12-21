@@ -15,10 +15,20 @@
     { id: "shopping", icon: "🛒", label: "Shopping" }
   ];
 
-  const APP_VERSION = "20261221-20";
+  const APP_VERSION = "20261221-21";
   // One shared list: the website landing page and the in-app What's new
   // both read VERSION_HISTORY, so they can never disagree.
   const VERSION_HISTORY = [
+    {
+      version: "20261221-21",
+      title: "Outing plan + Budget connector",
+      changes: [
+        "Life page is now Outing plan everywhere, with the same UI and task bubbles",
+        "Tab symbols are 📅 Today, 📚 Study, 🗺️ Outing plan, and 📊 History; the History heading is 🕰️📊 History",
+        "A small Budget app connector sits near the Outing plan heading, grey for now until the Budget app link is ready",
+        "No expenses or amount fields inside Tracker; Budget stays a separate app"
+      ]
+    },
     {
       version: "20261221-20",
       title: "Automatic update check",
@@ -108,7 +118,7 @@
       version: "20261221-11",
       title: "Search, colours, and improvement",
       changes: [
-        "Common search across Today, Study, Life, and History",
+        "Common search across Today, Study, Outing plan, and History",
         "Last 4 recent colours plus custom colour; dark mode colour lock",
         "Keep for next day, round checkboxes, undo delete, due dates",
         "Weekly improvement, daily note, and text size"
@@ -118,7 +128,7 @@
       version: "20261221-10",
       title: "Pages, symbols, and settings",
       changes: [
-        "Today, Study, Life, and History pages with one top tab bar",
+        "Today, Study, Outing plan, and History pages with one top tab bar",
         "Profile/settings in the installed app; installed line only on the website",
         "Task symbols, filters, plain Edit, and whole-bubble drag",
         "Two font choices, light/dark switch, and update button"
@@ -730,12 +740,12 @@
 
   function searchAll(state = {}, query = "", todayKey = localDateKey()) {
     const needle = String(query || "").trim().toLowerCase();
-    const grouped = { today: [], study: [], life: [], history: [] };
+    const grouped = { today: [], study: [], outingPlan: [], history: [] };
     if (!needle) return grouped;
     const pages = [
       ["today", state.tasks],
       ["study", state.studyTasks],
-      ["life", state.lifeTasks]
+      ["outingPlan", state.outingPlanTasks]
     ];
     pages.forEach(([page, tasks]) => {
       (tasks || []).forEach((task) => {

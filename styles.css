@@ -207,6 +207,9 @@ html[data-theme="dark"] .card {
   gap: .75rem;
 }
 .toolbar h2 { margin-bottom: 0; }
+.toolbar-actions { display: inline-flex; align-items: center; gap: .5rem; }
+.budget-app-btn { white-space: nowrap; }
+.budget-app-btn:disabled { opacity: .55; cursor: not-allowed; box-shadow: none; }
 
 .filter-bar {
   display: flex;

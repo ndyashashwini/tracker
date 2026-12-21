@@ -1,4 +1,4 @@
-function renderPage({ assetBase = "./", assetVersion = "20261221-20", footer = "" } = {}) {
+function renderPage({ assetBase = "./", assetVersion = "20261221-21", footer = "" } = {}) {
   const asset = (file) => `${assetBase}${file}?v=${assetVersion}`;
   return `<!DOCTYPE html>
 <html lang="en" data-theme="light">
@@ -33,7 +33,7 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-20", footer = "
       <img class="landing-icon" src="${assetBase}icons/icon-192.png" alt="" width="72" height="72" />
       <p class="eyebrow">Your calm daily companion</p>
       <h1>Tracker 🌸</h1>
-      <p class="landing-summary">Daily routine, study, life tasks, calendar calls, and improvement history in one calm app. This website is only for information — the full Tracker app opens from its installed icon, so your tasks and personal data never show here.</p>
+      <p class="landing-summary">Daily routine, study, outing plan tasks, calendar calls, and improvement history in one calm app. This website is only for information — the full Tracker app opens from its installed icon, so your tasks and personal data never show here.</p>
       <div class="landing-install">
         <button id="installBtn" class="install-btn" type="button" hidden>Install Tracker</button>
         <p id="installStatus" class="install-status" hidden>✓ Tracker is already installed on this device.</p>
@@ -45,10 +45,10 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-20", footer = "
     <section aria-labelledby="landingPicturesTitle">
       <h2 id="landingPicturesTitle">See Tracker</h2>
       <div class="landing-pictures">
-        <article class="landing-picture"><h3>🏠 Today</h3><div class="mock-screen"><span>✓ Morning class</span><span>○ Cook before 11</span><span>○ Workout</span></div><p>Routine bubbles, round checks, drag and place.</p></article>
+        <article class="landing-picture"><h3>📅 Today</h3><div class="mock-screen"><span>✓ Morning class</span><span>○ Cook before 11</span><span>○ Workout</span></div><p>Routine bubbles, round checks, drag and place.</p></article>
         <article class="landing-picture"><h3>📚 Study</h3><div class="mock-screen"><span>○ Practice</span><span>○ Assignment</span><span class="mock-accent">Due Tomorrow</span></div><p>Class practice, symbols, and due dates.</p></article>
-        <article class="landing-picture"><h3>🛒 Life</h3><div class="mock-screen"><span>○ Buy vegetables</span><span>○ Doctor visit</span><span>○ Pay bill</span></div><p>Shopping, outing, and deadline tasks.</p></article>
-        <article class="landing-picture landing-picture-dark"><h3>📈 History</h3><div class="mock-screen"><strong class="mock-percent">72%</strong><span>This week · +8%</span><span>🔥 5 day streak</span></div><p>Weekly improvement, consistency, and streak.</p></article>
+        <article class="landing-picture"><h3>🗺️ Outing plan</h3><div class="mock-screen"><span>○ Buy vegetables</span><span>○ Doctor visit</span><span>○ Pay bill</span></div><p>Shopping, outing, and deadline tasks.</p></article>
+        <article class="landing-picture landing-picture-dark"><h3>🕰️📊 History</h3><div class="mock-screen"><strong class="mock-percent">72%</strong><span>This week · +8%</span><span>🔥 5 day streak</span></div><p>Weekly improvement, consistency, and streak.</p></article>
         <article class="landing-picture"><h3>📅 Calendar</h3><div class="mock-screen"><span>10:00 Team call</span><span>⚠️ Overlap warning</span><span>Move / Keep both</span></div><p>Read-only Google schedule with overlap help.</p></article>
         <article class="landing-picture"><h3>🌸 Profile</h3><div class="mock-screen"><span>Emoji / photo</span><span>Colour · fonts</span><span>Light / Dark</span></div><p>Make Tracker yours, inside the installed app.</p></article>
       </div>
@@ -59,7 +59,7 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-20", footer = "
       <h2 id="landingUsesTitle">What Tracker helps with</h2>
       <ul class="landing-uses">
         <li>Follow your morning class, cooking before 11, practice, workout, evening discussion, and dinner routine.</li>
-        <li>Keep study and life tasks separate, with symbols, filters, due dates, and common search.</li>
+        <li>Keep study and outing plan tasks separate, with symbols, filters, due dates, and common search.</li>
         <li>Save each day and watch History, streak, consistency, and weekly improvement grow.</li>
         <li>See Google Calendar calls beside your tasks and decide what to do if times overlap.</li>
         <li>Keep data in your chosen TrackerData folder, with backup, export, and restore.</li>
@@ -76,7 +76,7 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-20", footer = "
 
     <section class="landing-card" aria-labelledby="landingVersionsTitle">
       <h2 id="landingVersionsTitle">Version history</h2>
-      <p class="muted">Latest version <strong>20261221-20</strong>. Tap a version to open or close what changed.</p>
+      <p class="muted">Latest version <strong>20261221-21</strong>. Tap a version to open or close what changed.</p>
       <div id="landingVersionHistory" class="version-history"></div>
     </section>
   </main>
@@ -110,16 +110,16 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-20", footer = "
     </header>
 
     <nav class="page-tabs" aria-label="Tracker pages">
-      <button type="button" class="page-tab is-active" data-page="today" aria-pressed="true">🏠 Today</button>
+      <button type="button" class="page-tab is-active" data-page="today" aria-pressed="true">📅 Today</button>
       <button type="button" class="page-tab" data-page="study" aria-pressed="false">📚 Study</button>
-      <button type="button" class="page-tab" data-page="life" aria-pressed="false">🛒 Life</button>
-      <button type="button" class="page-tab" data-page="history" aria-pressed="false">📈 History</button>
+      <button type="button" class="page-tab" data-page="outingPlan" aria-pressed="false">🗺️ Outing plan</button>
+      <button type="button" class="page-tab" data-page="history" aria-pressed="false">📊 History</button>
     </nav>
 
     <section id="searchPanel" class="search-panel" hidden aria-label="Search all Tracker tabs">
       <div class="search-line">
         <span aria-hidden="true">🔎</span>
-        <input id="searchInput" type="search" placeholder="Search Today, Study, Life, History" aria-label="Search Today, Study, Life, and History" />
+        <input id="searchInput" type="search" placeholder="Search Today, Study, Outing plan, History" aria-label="Search Today, Study, Outing plan, and History" />
         <button id="closeSearchBtn" class="plain-btn" type="button" aria-label="Close search">✕</button>
       </div>
       <div id="searchResults" class="search-results"></div>
@@ -138,7 +138,10 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-20", footer = "
     <section id="taskPage" class="card page-panel">
       <div class="toolbar">
         <h2 id="pageTitle">Today</h2>
-        <button id="saveDayBtn" type="button">Save day</button>
+        <span class="toolbar-actions">
+          <button id="budgetAppBtn" class="secondary budget-app-btn" type="button" disabled aria-disabled="true" title="Budget app link coming later" hidden>Budget app ↗</button>
+          <button id="saveDayBtn" type="button">Save day</button>
+        </span>
       </div>
       <section id="scheduleSection" class="schedule-section" hidden aria-label="Today's schedule">
         <h3>📅 Today’s schedule</h3>
@@ -185,7 +188,7 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-20", footer = "
 
     <section id="historyPage" class="card page-panel" hidden>
       <div class="toolbar">
-        <h2>History</h2>
+        <h2>🕰️📊 History</h2>
         <span id="streakText" class="streak"></span>
       </div>
       <div id="historySummary" class="history-summary"></div>
@@ -366,7 +369,7 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-20", footer = "
         <p id="updateStatus" class="update-status" role="status">Checking for updates…</p>
         <p id="updateLastChecked" class="muted settings-note"></p>
         <p class="muted settings-note">Tracker also checks automatically when the app opens, when you return to it, and when you are back online. It does not keep checking periodically.</p>
-        <p class="muted settings-note">Tracker version <span id="appVersion">20261221-20</span></p>
+        <p class="muted settings-note">Tracker version <span id="appVersion">20261221-21</span></p>
         <h4 class="settings-subheading">Version history</h4>
         <div id="settingsVersionHistory" class="version-history version-history-compact"></div>
       </div>

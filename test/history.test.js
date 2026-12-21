@@ -121,7 +121,7 @@ test("final design has one top tab bar, app-only settings, colour, fonts, and wh
   assert.equal((template.match(/class="page-tabs"/g) || []).length, 1);
   assert.match(template, /data-page="today"/);
   assert.match(template, /data-page="study"/);
-  assert.match(template, /data-page="life"/);
+  assert.match(template, /data-page="outingPlan"/);
   assert.match(template, /data-page="history"/);
   assert.match(template, /id="profileBtn"[^>]*hidden/);
   assert.match(template, /id="installStatus"[^>]*hidden>✓ Tracker is already installed/);
@@ -219,7 +219,7 @@ test("common search groups all four tabs without changing data", () => {
   const state = {
     tasks: [{ id: "practice", title: "Preparation & practice", description: "Class notes", symbols: ["study"] }],
     studyTasks: [{ id: "devops", title: "DevOps practice", dueDate: "2026-12-22", symbols: ["deadline"] }],
-    lifeTasks: [{ id: "shop", title: "Buy vegetables", symbols: ["shopping"] }],
+    outingPlanTasks: [{ id: "shop", title: "Buy vegetables", symbols: ["shopping"] }],
     days: {
       "2026-12-20": {
         date: "2026-12-20", percent: 85, done: 11, total: 13,
@@ -232,10 +232,10 @@ test("common search groups all four tabs without changing data", () => {
   const results = searchAll(state, "practice", "2026-12-21");
   assert.deepEqual(results.today.map((item) => item.id), ["practice"]);
   assert.deepEqual(results.study.map((item) => item.id), ["devops"]);
-  assert.deepEqual(results.life, []);
+  assert.deepEqual(results.outingPlan, []);
   assert.deepEqual(results.history.map((item) => item.date), ["2026-12-20"]);
   assert.equal(JSON.stringify(state), before);
-  assert.equal(searchAll(state, "shopping", "2026-12-21").life[0].id, "shop");
+  assert.equal(searchAll(state, "shopping", "2026-12-21").outingPlan[0].id, "shop");
 });
 
 test("reminder only shows when enabled, due, unsaved, and not snoozed", () => {
@@ -257,7 +257,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   const styles = fs.readFileSync(path.join(root, "styles.css"), "utf8");
   const worker = fs.readFileSync(path.join(root, "service-worker.js"), "utf8");
 
-  assert.equal(APP_VERSION, "20261221-20");
+  assert.equal(APP_VERSION, "20261221-21");
   assert.ok(WHATS_NEW.length >= 3);
   assert.match(template, /id="searchBtn"[^>]*>🔎/);
   assert.ok(template.indexOf('id="searchBtn"') < template.indexOf('id="profileBtn"'));
@@ -275,7 +275,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   assert.match(template, /Save-day reminder/);
   assert.match(template, /What's new/);
   assert.match(template, /Task deleted/);
-  assert.match(template, /20261221-20/);
+  assert.match(template, /20261221-21/);
 
   assert.match(appScript, /searchAll\(state, query, todayKey\)/);
   assert.match(appScript, /addRecentColor/);
@@ -291,7 +291,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   assert.match(appScript, /shouldShowReminder/);
   assert.match(appScript, /Notification\.requestPermission/);
   assert.match(appScript, /whatsNewSeenVersion/);
-  assert.match(appScript, /service-worker\.js\?v=20261221-20/);
+  assert.match(appScript, /service-worker\.js\?v=20261221-21/);
   assert.doesNotMatch(appScript, /APP_COLORS|color\.light|color\.dark/);
 
   assert.match(styles, /\.profile-btn \{[^}]*width: 52px;[^}]*min-width: 52px;[^}]*max-width: 52px;[^}]*height: 52px;[^}]*flex: 0 0 52px;/s);
@@ -302,7 +302,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   assert.match(styles, /\.search-line \{[^}]*border-bottom: 2px solid var\(--accent\);[^}]*background: transparent;/s);
   assert.match(styles, /html\[data-theme="dark"\] \{[^}]*--accent: #f5f3ef;[^}]*--accent-soft: #343943;/s);
   assert.doesNotMatch(styles, /#62b98d|accent-color/);
-  assert.match(worker, /tracker-v20/);
+  assert.match(worker, /tracker-v21/);
 });
 
 
@@ -500,7 +500,7 @@ test("landing page, settings sections, calendar auto-refresh, shared version his
   assert.deepEqual(WHATS_NEW, VERSION_HISTORY[0].changes);
   assert.deepEqual(
     VERSION_HISTORY.slice(0, 4).map((entry) => entry.version),
-    ["20261221-20", "20261221-19", "20261221-18", "20261221-17"]
+    ["20261221-21", "20261221-20", "20261221-19", "20261221-18"]
   );
   assert.ok(VERSION_HISTORY.length >= 6);
   assert.match(appScript, /VERSION_HISTORY\[0\]\.changes/);
@@ -512,7 +512,7 @@ test("landing page, settings sections, calendar auto-refresh, shared version his
   assert.match(template, /id="landingPage"/);
   assert.match(template, /id="trackerApp"/);
   assert.equal((template.match(/class="landing-picture[ "]/g) || []).length, 6);
-  for (const title of ["🏠 Today", "📚 Study", "🛒 Life", "📈 History", "📅 Calendar", "🌸 Profile"]) {
+  for (const title of ["📅 Today", "📚 Study", "🗺️ Outing plan", "🕰️📊 History", "📅 Calendar", "🌸 Profile"]) {
     assert.ok(template.includes(title), title);
   }
   assert.match(template, /What Tracker helps with/);
@@ -521,7 +521,7 @@ test("landing page, settings sections, calendar auto-refresh, shared version his
   assert.match(template, /Chrome Apps/);
   assert.match(template, /id="openAppGuidance"/);
   assert.match(template, /id="landingVersionHistory"/);
-  assert.match(template, /Latest version <strong>20261221-20<\/strong>/);
+  assert.match(template, /Latest version <strong>20261221-21<\/strong>/);
   assert.match(styles, /html\[data-surface="landing"\] #trackerApp/);
   assert.match(styles, /html\[data-surface="app"\] #landingPage/);
   // Landing never renders/persists the personal app
@@ -739,7 +739,7 @@ test("installed app auto update check: open/return/online, no periodic timer, ma
   assert.match(appScript, /checkUpdateBtn\.addEventListener\("click", \(\) => checkForAppUpdate\("manual"\)\)/);
 
   // Fresh SW script, waiting/installing detection, clear statuses
-  assert.match(appScript, /service-worker\.js\?v=20261221-20",\s*\{ updateViaCache: "none" \}/);
+  assert.match(appScript, /service-worker\.js\?v=20261221-21",\s*\{ updateViaCache: "none" \}/);
   assert.match(appScript, /registration\.update\(\)/);
   assert.match(appScript, /addEventListener\("updatefound"/);
   assert.match(appScript, /watchInstallingWorker\(registration\.installing\)/);
@@ -758,11 +758,34 @@ test("installed app auto update check: open/return/online, no periodic timer, ma
   assert.match(appScript, /if \(refreshingForUpdate\) return;\s*refreshingForUpdate = true;\s*window\.location\.reload\(\)/);
 
   // Worker: versioned shell fetched fresh, network-first, claim in activate
-  assert.match(worker, /tracker-v20/);
-  assert.match(worker, /app\.js\?v=20261221-20/);
+  assert.match(worker, /tracker-v21/);
+  assert.match(worker, /app\.js\?v=20261221-21/);
   assert.match(worker, /new Request\(url, \{ cache: "reload" \}\)/);
   assert.match(worker, /fetch\(event\.request, \{ cache: "reload" \}\)/);
   assert.match(worker, /\.then\(\(\) => self\.clients\.claim\(\)\)/);
   assert.match(worker, /ignoreSearch: true/);
   assert.equal((worker.match(/self\.skipWaiting\(\)/g) || []).length, 1);
+});
+
+
+test("Outing plan rename and disabled Budget connector", () => {
+  const template = fs.readFileSync(path.join(root, "page-template.js"), "utf8");
+  const appScript = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  const styles = fs.readFileSync(path.join(root, "styles.css"), "utf8");
+  assert.match(template, /data-page="today"[^>]*>📅 Today/);
+  assert.match(template, /data-page="study"[^>]*>📚 Study/);
+  assert.match(template, /data-page="outingPlan"[^>]*>🗺️ Outing plan/);
+  assert.match(template, /data-page="history"[^>]*>📊 History/);
+  assert.match(template, /<h2>🕰️📊 History<\/h2>/);
+  assert.match(template, /<h3>🗺️ Outing plan<\/h3>/);
+  assert.match(template, /placeholder="Search Today, Study, Outing plan, History"/);
+  assert.match(template, /id="budgetAppBtn"[^>]*disabled[^>]*aria-disabled="true"[^>]*title="Budget app link coming later"[^>]*hidden>Budget app ↗/);
+  assert.ok(template.indexOf('id="pageTitle"') < template.indexOf('id="budgetAppBtn"'));
+  assert.match(appScript, /outingPlan: \{ title: "Outing plan", addTitle: "Add an outing plan item"/);
+  assert.match(appScript, /budgetAppBtn\.hidden = activePage !== "outingPlan"/);
+  assert.match(appScript, /value\.lifeTasks/);
+  assert.match(appScript, /value\.current\?\.lifeDoneIds/);
+  assert.match(appScript, /outingPlanTasks: outingPlanPage\.tasks/);
+  assert.doesNotMatch(template + appScript, /🛒 Life|Add a life item|No life items/);
+  assert.match(styles, /\.budget-app-btn:disabled \{ opacity: \.55; cursor: not-allowed;/);
 });

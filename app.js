@@ -11,6 +11,7 @@ const pageTitle = document.querySelector("#pageTitle");
 const filterBar = document.querySelector("#filterBar");
 const emptyTasks = document.querySelector("#emptyTasks");
 const saveDayBtn = document.querySelector("#saveDayBtn");
+const budgetAppBtn = document.querySelector("#budgetAppBtn");
 const installBtn = document.querySelector("#installBtn");
 const installStatus = document.querySelector("#installStatus");
 const openAppGuidance = document.querySelector("#openAppGuidance");
@@ -259,7 +260,7 @@ clockPickerOverlay?.addEventListener("keydown", (event) => {
 const PAGE_CONFIG = {
   today: { title: "Today", addTitle: "Add an item", filters: ["important", "urgent", "time", "deadline", "study", "health", "home"] },
   study: { title: "Study", addTitle: "Add a study item", filters: ["important", "urgent", "deadline", "time", "study"] },
-  life: { title: "Life", addTitle: "Add a life item", filters: ["shopping", "outing", "deadline", "important", "urgent", "home", "health"] },
+  outingPlan: { title: "Outing plan", addTitle: "Add an outing plan item", filters: ["shopping", "outing", "deadline", "important", "urgent", "home", "health"] },
   history: { title: "History", addTitle: "", filters: [] }
 };
 const PROFILE_EMOJIS = window.Routine.PROFILE_EMOJIS;
@@ -346,8 +347,8 @@ function initialState() {
     version: 5,
     tasks: oldItems.map((task) => normalizeTask(task)),
     studyTasks: [],
-    lifeTasks: [],
-    current: { date: todayKey, doneIds: oldDone, studyDoneIds: [], lifeDoneIds: [], dailyNote: "" },
+    outingPlanTasks: [],
+    current: { date: todayKey, doneIds: oldDone, studyDoneIds: [], outingPlanDoneIds: [], dailyNote: "" },
     days: {},
     settings: normalizeSettings({ theme: oldTheme, whatsNewSeenVersion: window.Routine.APP_VERSION }),
     updatedAt: new Date().toISOString()
@@ -361,16 +362,17 @@ function normalizeState(value, options = {}) {
   const isRollover = previousDate < todayKey;
   const sourceTasks = Array.isArray(value.tasks) && value.tasks.length ? value.tasks : fallback.tasks;
   const sourceStudy = Array.isArray(value.studyTasks) ? value.studyTasks : [];
-  const sourceLife = Array.isArray(value.lifeTasks) ? value.lifeTasks : [];
+  const sourceOutingPlan = Array.isArray(value.outingPlanTasks) ? value.outingPlanTasks : (Array.isArray(value.lifeTasks) ? value.lifeTasks : []);
+  const sourceOutingPlanDoneIds = Array.isArray(value.current?.outingPlanDoneIds) ? value.current.outingPlanDoneIds : value.current?.lifeDoneIds;
   const todayPage = isRollover
     ? window.Routine.rolloverPage(sourceTasks, value.current?.doneIds, previousDate, todayKey)
     : { tasks: sourceTasks.map((task) => normalizeTask(task, previousDate)), doneIds: Array.isArray(value.current?.doneIds) ? value.current.doneIds : [] };
   const studyPage = isRollover
     ? window.Routine.rolloverPage(sourceStudy, value.current?.studyDoneIds, previousDate, todayKey)
     : { tasks: sourceStudy.map((task) => normalizeTask(task, previousDate)), doneIds: Array.isArray(value.current?.studyDoneIds) ? value.current.studyDoneIds : [] };
-  const lifePage = isRollover
-    ? window.Routine.rolloverPage(sourceLife, value.current?.lifeDoneIds, previousDate, todayKey)
-    : { tasks: sourceLife.map((task) => normalizeTask(task, previousDate)), doneIds: Array.isArray(value.current?.lifeDoneIds) ? value.current.lifeDoneIds : [] };
+  const outingPlanPage = isRollover
+    ? window.Routine.rolloverPage(sourceOutingPlan, sourceOutingPlanDoneIds, previousDate, todayKey)
+    : { tasks: sourceOutingPlan.map((task) => normalizeTask(task, previousDate)), doneIds: Array.isArray(sourceOutingPlanDoneIds) ? sourceOutingPlanDoneIds : [] };
   const days = normalizeDays(value.days);
   const settings = normalizeSettings(value.settings);
   if (options.markWhatsNewSeen) settings.whatsNewSeenVersion = window.Routine.APP_VERSION;
@@ -378,12 +380,12 @@ function normalizeState(value, options = {}) {
     version: 5,
     tasks: todayPage.tasks,
     studyTasks: studyPage.tasks,
-    lifeTasks: lifePage.tasks,
+    outingPlanTasks: outingPlanPage.tasks,
     current: {
       date: todayKey,
       doneIds: todayPage.doneIds,
       studyDoneIds: studyPage.doneIds,
-      lifeDoneIds: lifePage.doneIds,
+      outingPlanDoneIds: outingPlanPage.doneIds,
       dailyNote: isRollover
         ? ""
         : (typeof value.current?.dailyNote === "string" ? value.current.dailyNote : (days[todayKey]?.note || ""))
@@ -398,25 +400,25 @@ let state = normalizeState(loadJson("tracker-state-v5", loadJson("tracker-state-
 
 function pageTasks(page = activePage) {
   if (page === "study") return state.studyTasks;
-  if (page === "life") return state.lifeTasks;
+  if (page === "outingPlan") return state.outingPlanTasks;
   return state.tasks;
 }
 
 function setPageTasks(page, tasks) {
   if (page === "study") state.studyTasks = tasks;
-  else if (page === "life") state.lifeTasks = tasks;
+  else if (page === "outingPlan") state.outingPlanTasks = tasks;
   else state.tasks = tasks;
 }
 
 function pageDoneIds(page = activePage) {
   if (page === "study") return state.current.studyDoneIds;
-  if (page === "life") return state.current.lifeDoneIds;
+  if (page === "outingPlan") return state.current.outingPlanDoneIds;
   return state.current.doneIds;
 }
 
 function setPageDoneIds(page, doneIds) {
   if (page === "study") state.current.studyDoneIds = doneIds;
-  else if (page === "life") state.current.lifeDoneIds = doneIds;
+  else if (page === "outingPlan") state.current.outingPlanDoneIds = doneIds;
   else state.current.doneIds = doneIds;
 }
 
@@ -1195,7 +1197,7 @@ async function ensureServiceWorkerRegistration() {
   if (!("serviceWorker" in navigator)) return null;
   if (!serviceWorkerRegistration) {
     serviceWorkerRegistration = await navigator.serviceWorker.register(
-      "./service-worker.js?v=20261221-20",
+      "./service-worker.js?v=20261221-21",
       { updateViaCache: "none" }
     );
   }
@@ -2223,7 +2225,7 @@ function renderTask(item) {
     title.appendChild(time);
   }
   text.appendChild(title);
-  if ((activePage === "study" || activePage === "life") && item.dueDate) {
+  if ((activePage === "study" || activePage === "outingPlan") && item.dueDate) {
     const due = document.createElement("div");
     const dueLabel = window.Routine.dueDateLabel(item.dueDate, todayKey);
     due.className = dueLabel.startsWith("Overdue") ? "item-due is-overdue" : "item-due";
@@ -2373,7 +2375,7 @@ function renderTask(item) {
         : timeInput.value.trim();
       item.description = descriptionInput.value.trim();
       item.symbols = getSymbols();
-      if (activePage === "study" || activePage === "life") item.dueDate = dueDateInput.value || "";
+      if (activePage === "study" || activePage === "outingPlan") item.dueDate = dueDateInput.value || "";
       item.keepForNextDay = keepControl.getValue();
       item.oneDayDate = item.keepForNextDay ? "" : todayKey;
       editingId = null;
@@ -2450,6 +2452,7 @@ function render() {
   pageTitle.textContent = PAGE_CONFIG[activePage].title;
   addTitle.textContent = PAGE_CONFIG[activePage].addTitle;
   saveDayBtn.hidden = activePage !== "today";
+  if (budgetAppBtn) budgetAppBtn.hidden = activePage !== "outingPlan";
   renderSchedule();
   renderFilters();
 
@@ -2462,8 +2465,8 @@ function render() {
       ? "No tasks in this filter. Tap All to see everything."
       : activePage === "study"
         ? "No study items yet. Add your first study item below."
-        : activePage === "life"
-          ? "No life items yet. Add shopping, outing, or another life item below."
+        : activePage === "outingPlan"
+          ? "No outing plan items yet. Add shopping, outing, or another outing plan item below."
           : "No tasks yet. Add your first item below.";
   }
   maybeShowUpdatePopup();
@@ -2510,7 +2513,7 @@ function renderSearchResults() {
     return;
   }
   const grouped = window.Routine.searchAll(state, query, todayKey);
-  const labels = { today: "🏠 Today", study: "📚 Study", life: "🛒 Life", history: "📈 History" };
+  const labels = { today: "📅 Today", study: "📚 Study", outingPlan: "🗺️ Outing plan", history: "📊 History" };
   Object.entries(grouped).forEach(([page, results]) => {
     const group = document.createElement("div");
     group.className = "search-group";
@@ -2601,7 +2604,7 @@ addForm.addEventListener("submit", (event) => {
     endTime: timeValidation.endTime,
     description,
     symbols: getNewSymbols(),
-    dueDate: activePage === "study" || activePage === "life" ? dueDate : "",
+    dueDate: activePage === "study" || activePage === "outingPlan" ? dueDate : "",
     keepForNextDay,
     oneDayDate: keepForNextDay ? "" : todayKey
   }));
