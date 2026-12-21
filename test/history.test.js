@@ -5,11 +5,15 @@ const path = require("node:path");
 const {
   DEFAULT_ITEMS,
   createSnapshot,
+  createDaySnapshot,
+  pageSnapshot,
+  summarizePageHistory,
   summarizeHistory,
   taskConsistency,
   streak,
   moveItem,
-  buildCsv,
+  excelRows,
+  buildExcelWorkbook,
   normalizeSymbols,
   filterTasks,
   reorderByIds,
@@ -84,18 +88,45 @@ test("reorder moves tasks without changing other tasks", () => {
   assert.equal(moved[5].id, "coffee-break");
 });
 
-test("csv export includes saved task details", () => {
+test("Save day snapshot stores Today, Study, and Outing plan together", () => {
+  const snapshot = createDaySnapshot("2026-12-21", {
+    today: { tasks: [{ id: "class", title: "Class", time: "7 to 9 AM" }], doneIds: ["class"] },
+    study: { tasks: [{ id: "practice", title: "Practice", description: "Revise" }], doneIds: [] },
+    outingPlan: { tasks: [{ id: "mall", title: "Mall", description: "Shopping" }], doneIds: ["mall"] }
+  }, "2026-12-21T15:00:00.000Z", "Good day");
+  assert.equal(snapshot.percent, 100);
+  assert.equal(pageSnapshot(snapshot, "study").percent, 0);
+  assert.equal(pageSnapshot(snapshot, "outingPlan").tasks[0].done, true);
+  assert.equal(snapshot.note, "Good day");
+
+  const summary = summarizePageHistory({ "2026-12-21": snapshot }, "study", "2026-12-21", { percent: 50, done: 1, total: 2 });
+  assert.equal(summary.daily.percent, 0);
+  assert.equal(summary.weekly.percent, 0);
+  assert.equal(summary.monthly.savedDays, 1);
+});
+
+test("Excel workbook has Today, Study, and Outing plan sheets", () => {
   const days = {
-    "2026-12-21": createSnapshot(
-      "2026-12-21",
-      [{ id: "workout", title: "Workout, evening", time: "5:00 PM", description: "Walk" }],
-      ["workout"]
-    )
+    "2026-12-21": createDaySnapshot("2026-12-21", {
+      today: { tasks: [{ id: "workout", title: "Workout, evening", time: "5:00 PM", description: "Walk & stretch" }], doneIds: ["workout"] },
+      study: { tasks: [{ id: "practice", title: "Practice <notes>", time: "Night", description: "Revise" }], doneIds: [] },
+      outingPlan: { tasks: [{ id: "mall", title: "Mall", time: "Saturday", description: "Shopping" }], doneIds: ["mall"] }
+    }, "2026-12-21T15:00:00.000Z", "Good day")
   };
-  const csv = buildCsv(days);
-  assert.match(csv, /date,task,time,start_time,end_time,description,symbols,due_date,done,day_percent,daily_note,saved_at/);
-  assert.match(csv, /"Workout, evening"/);
-  assert.match(csv, /yes,100/);
+  assert.deepEqual(excelRows(days, "today")[0], ["Date", "Task", "Time", "Done", "Description", "Daily note"]);
+  assert.deepEqual(excelRows(days, "study")[1], ["2026-12-21", "Practice <notes>", "Night", "No", "Revise", "Good day"]);
+  assert.equal(excelRows(days, "outingPlan")[1][3], "Yes");
+
+  const workbook = Buffer.from(buildExcelWorkbook(days));
+  assert.equal(workbook.subarray(0, 2).toString(), "PK");
+  const text = workbook.toString("utf8");
+  for (const sheet of ["Today", "Study", "Outing plan"]) assert.match(text, new RegExp(`name="${sheet}"`));
+  for (const part of ["[Content_Types].xml", "xl/workbook.xml", "xl/worksheets/sheet1.xml", "xl/worksheets/sheet2.xml", "xl/worksheets/sheet3.xml"]) {
+    assert.ok(text.includes(part), part);
+  }
+  assert.match(text, /Workout, evening/);
+  assert.match(text, /Practice &lt;notes&gt;/);
+  assert.match(text, /Walk &amp; stretch/);
 });
 
 test("symbols are limited to two and filters match symbols or status", () => {
@@ -212,7 +243,7 @@ test("due date labels and snapshot preserve due date and daily note", () => {
   );
   assert.equal(snapshot.tasks[0].dueDate, "2026-12-22");
   assert.equal(snapshot.note, "Practised DevOps");
-  assert.match(buildCsv({ "2026-12-21": snapshot }), /2026-12-22,no,0,Practised DevOps/);
+  assert.deepEqual(excelRows({ "2026-12-21": snapshot }, "today")[1], ["2026-12-21", "Assignment", "", "No", "", "Practised DevOps"]);
 });
 
 test("common search groups all four tabs without changing data", () => {
@@ -282,7 +313,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   assert.match(appScript, /customColorInput\.disabled = isDark/);
   assert.match(appScript, /button\.disabled = isDark/);
   assert.match(appScript, /rolloverPage/);
-  assert.match(appScript, /weeklyImprovement/);
+  assert.match(appScript, /summarizePageHistory/);
   assert.match(appScript, /dueDateLabel/);
   assert.match(appScript, /showUndoDelete/);
   assert.match(appScript, /10000/);
@@ -394,7 +425,7 @@ test("task start/end times migrate legacy text and validate order", () => {
   assert.equal(formatTaskTimeBracket({}), "");
   const snapshot = createSnapshot("2026-12-21", [migrated], ["class"]);
   assert.equal(snapshot.tasks[0].startTime, "07:00");
-  assert.match(buildCsv({ "2026-12-21": snapshot }), /07:00,09:00/);
+  assert.equal(excelRows({ "2026-12-21": snapshot }, "today")[1][2], "7:00 AM-9:00 AM");
 });
 
 test("google calendar normalization and overlap suggestion", () => {
@@ -482,9 +513,35 @@ test("required updates UI: reminder switch, emoji picker, calendar, backup", () 
   assert.match(readme, /https:\/\/ndyashashwini\.github\.io/);
   assert.match(readme, /Do not copy or paste any client secret/);
 
-  assert.match(template, /Backup now \(JSON\)/);
   assert.match(template, /Backup before sync/);
-  assert.match(template, /Restore backup/);
+  assert.equal((template.match(/>Backup now<\/button>/g) || []).length, 1);
+  assert.equal((template.match(/>Restore backup<\/label>/g) || []).length, 1);
+  assert.equal((template.match(/id="downloadExcelBtn"[^>]*>Download Excel<\/button>/g) || []).length, 1);
+  assert.equal((template.match(/id="downloadJsonBtn"[^>]*>Download JSON backup<\/button>/g) || []).length, 1);
+  const historySection = template.slice(template.indexOf('id="historyPage"'), template.indexOf('id="settingsOverlay"'));
+  assert.doesNotMatch(historySection, /downloadExcelBtn|downloadJsonBtn|backup-now-btn|importJsonInput|Download Excel|Download JSON|Backup now|Restore backup|historyStorageStatus|Outing plan history/);
+  const dataSection = template.slice(template.indexOf('data-settings-panel="data"'), template.indexOf('data-settings-panel="app"'));
+  assert.match(dataSection, /Backup now/);
+  assert.match(dataSection, /Restore backup/);
+  assert.match(dataSection, /Download Excel/);
+  assert.match(dataSection, /Download JSON backup/);
+  assert.match(appScript, /downloadExcelBtn\.addEventListener/);
+  assert.match(appScript, /tracker-history-\$\{todayKey\}\.xlsx/);
+  assert.match(appScript, /buildExcelWorkbook\(state\.days\)/);
+  assert.doesNotMatch(template + appScript, /Export CSV|exportCsvBtn|buildCsv|\.csv/);
+  assert.equal((template.match(/id="lastSavedStatus"/g) || []).length, 1);
+  assert.doesNotMatch(template + appScript, /id="storageStatus"|storageStatus/);
+  assert.match(appScript, /saveDayBtn\.hidden = false/);
+  assert.match(appScript, /createDaySnapshot\([\s\S]*outingPlan: \{ tasks: state\.outingPlanTasks, doneIds: state\.current\.outingPlanDoneIds \}/);
+  assert.match(template, /id="historyAccordion"/);
+  assert.match(appScript, /let openHistorySection = "today"/);
+  assert.match(appScript, /renderHistorySection\("today", "📅 Today history"/);
+  assert.match(appScript, /renderHistorySection\("study", "📚 Study history"/);
+  assert.doesNotMatch(appScript, /renderHistorySection\("outingPlan"/);
+  assert.match(appScript, /historyDonut\("Daily"/);
+  assert.match(appScript, /historyDonut\("Weekly"/);
+  assert.match(appScript, /historyDonut\("Monthly"/);
+  assert.match(appScript, /downloadJsonBtn\.addEventListener/);
   assert.match(appScript, /async function backupNow/);
   assert.match(appScript, /persist\(true\)/);
 });
@@ -512,7 +569,7 @@ test("landing page, settings sections, calendar auto-refresh, shared version his
   assert.match(template, /id="landingPage"/);
   assert.match(template, /id="trackerApp"/);
   assert.equal((template.match(/class="landing-picture[ "]/g) || []).length, 6);
-  for (const title of ["📅 Today", "📚 Study", "🗺️ Outing plan", "🕰️📊 History", "📅 Calendar", "🌸 Profile"]) {
+  for (const title of ["📅 Today", "📚 Study", "Outing plan", "🕰️📊 History", "📅 Calendar", "🌸 Profile"]) {
     assert.ok(template.includes(title), title);
   }
   assert.match(template, /What Tracker helps with/);
@@ -774,14 +831,22 @@ test("Outing plan rename and disabled Budget connector", () => {
   const styles = fs.readFileSync(path.join(root, "styles.css"), "utf8");
   assert.match(template, /data-page="today"[^>]*>📅 Today/);
   assert.match(template, /data-page="study"[^>]*>📚 Study/);
-  assert.match(template, /data-page="outingPlan"[^>]*>🗺️ Outing plan/);
+  assert.match(template, /data-page="outingPlan"[^>]*><svg class="outing-plan-icon"[^>]*aria-hidden="true"[^>]*>[\s\S]*?class="outing-plan-map"[\s\S]*?class="outing-plan-drop"[\s\S]*?class="outing-plan-drop-center"[\s\S]*?<\/svg>Outing plan/);
   assert.match(template, /data-page="history"[^>]*>📊 History/);
   assert.match(template, /<h2>🕰️📊 History<\/h2>/);
-  assert.match(template, /<h3>🗺️ Outing plan<\/h3>/);
+  assert.match(template, /<h3><svg class="outing-plan-icon"[\s\S]*?<\/svg>Outing plan<\/h3>/);
   assert.match(template, /placeholder="Search Today, Study, Outing plan, History"/);
   assert.match(template, /id="budgetAppBtn"[^>]*disabled[^>]*aria-disabled="true"[^>]*title="Budget app link coming later"[^>]*hidden>Budget app ↗/);
   assert.ok(template.indexOf('id="pageTitle"') < template.indexOf('id="budgetAppBtn"'));
   assert.match(appScript, /outingPlan: \{ title: "Outing plan", addTitle: "Add an outing plan item"/);
+  assert.match(appScript, /const OUTING_PLAN_ICON = `<svg class="outing-plan-icon"[^>]*aria-hidden="true"/);
+  assert.match(appScript, /pageTitle\.innerHTML = `\$\{OUTING_PLAN_ICON\}<span>Outing plan<\/span>`/);
+  assert.match(appScript, /heading\.innerHTML = `\$\{OUTING_PLAN_ICON\}<span>Outing plan<\/span>`/);
+  assert.match(appScript, /outingPlan: "Outing plan"/);
+  assert.doesNotMatch(template + appScript, /📍 Outing plan|🛣️ Outing plan/);
+  assert.match(styles, /\.outing-plan-icon \{\s+width: 1\.3em;\s+height: 1\.18em;/);
+  assert.match(styles, /\.outing-plan-drop \{ fill: #e5484d;/);
+  assert.match(styles, /html\[data-theme="dark"\] \.outing-plan-map/);
   assert.match(appScript, /budgetAppBtn\.hidden = activePage !== "outingPlan"/);
   assert.match(appScript, /value\.lifeTasks/);
   assert.match(appScript, /value\.current\?\.lifeDoneIds/);

@@ -24,9 +24,12 @@
       title: "Outing plan + Budget connector",
       changes: [
         "Life page is now Outing plan everywhere, with the same UI and task bubbles",
-        "Tab symbols are 📅 Today, 📚 Study, 🗺️ Outing plan, and 📊 History; the History heading is 🕰️📊 History",
+        "Tab symbols are 📅 Today, 📚 Study, a small map-and-location-drop Outing plan icon, and 📊 History; the History heading is 🕰️📊 History",
         "A small Budget app connector sits near the Outing plan heading, grey for now until the Budget app link is ready",
-        "No expenses or amount fields inside Tracker; Budget stays a separate app"
+        "No expenses or amount fields inside Tracker; Budget stays a separate app",
+        "Save day is on Today, Study, and Outing plan; one tap saves the full day for all pages",
+        "History has Today and Study dropdowns with daily, weekly, and monthly donut charts; Outing plan data still saves quietly in the background",
+        "Download Excel gives one file with Today, Study, and Outing plan sheets from Profile → Data & Backup only; no CSV or duplicate backup controls"
       ]
     },
     {
@@ -647,11 +650,11 @@
     return localDateKey(date);
   }
 
-  function createSnapshot(dateKey, items, doneIds, savedAt = new Date().toISOString(), note = "") {
-    const result = progress(items, doneIds);
+  function snapshotPage(items = [], doneIds = []) {
+    const safeDoneIds = Array.isArray(doneIds) ? doneIds : [];
+    const result = progress(items, safeDoneIds);
     return {
-      date: dateKey,
-      tasks: items.map((item) => ({
+      tasks: (items || []).map((item) => ({
         id: item.id,
         title: item.title,
         time: item.time || formatTimeRange(item.startTime, item.endTime),
@@ -661,15 +664,73 @@
         symbols: normalizeSymbols(item.symbols),
         dueDate: isDateKey(item.dueDate) ? item.dueDate : "",
         keepForNextDay: item.keepForNextDay !== false,
-        done: doneIds.includes(item.id)
+        done: safeDoneIds.includes(item.id) || item.done === true
       })),
-      doneIds: [...doneIds],
+      doneIds: [...safeDoneIds],
       done: result.done,
       total: result.total,
-      percent: result.percent,
+      percent: result.percent
+    };
+  }
+
+  function createSnapshot(dateKey, items, doneIds, savedAt = new Date().toISOString(), note = "") {
+    const today = snapshotPage(items, doneIds);
+    return {
+      date: dateKey,
+      tasks: today.tasks,
+      doneIds: today.doneIds,
+      done: today.done,
+      total: today.total,
+      percent: today.percent,
+      pages: {
+        today,
+        study: snapshotPage([], []),
+        outingPlan: snapshotPage([], [])
+      },
       note,
       savedAt
     };
+  }
+
+  function createDaySnapshot(dateKey, pages = {}, savedAt = new Date().toISOString(), note = "") {
+    const today = snapshotPage(pages.today?.tasks || [], pages.today?.doneIds || []);
+    const study = snapshotPage(pages.study?.tasks || [], pages.study?.doneIds || []);
+    const outingPlan = snapshotPage(pages.outingPlan?.tasks || [], pages.outingPlan?.doneIds || []);
+    return {
+      date: dateKey,
+      tasks: today.tasks,
+      doneIds: today.doneIds,
+      done: today.done,
+      total: today.total,
+      percent: today.percent,
+      pages: { today, study, outingPlan },
+      note,
+      savedAt
+    };
+  }
+
+  function pageSnapshot(day, page = "today") {
+    if (!day) return snapshotPage([], []);
+    if (day.pages && day.pages[page]) {
+      const saved = day.pages[page];
+      return {
+        tasks: Array.isArray(saved.tasks) ? saved.tasks : [],
+        doneIds: Array.isArray(saved.doneIds) ? saved.doneIds : [],
+        done: Number(saved.done || 0),
+        total: Number(saved.total || 0),
+        percent: Number(saved.percent || 0)
+      };
+    }
+    if (page === "today") {
+      return {
+        tasks: Array.isArray(day.tasks) ? day.tasks : [],
+        doneIds: Array.isArray(day.doneIds) ? day.doneIds : [],
+        done: Number(day.done || 0),
+        total: Number(day.total || 0),
+        percent: Number(day.percent || 0)
+      };
+    }
+    return snapshotPage([], []);
   }
 
   function recentDays(days, todayKey, range) {
@@ -687,6 +748,31 @@
     return { entries, average, savedDays: entries.length, range };
   }
 
+
+  function summarizePageHistory(days, page, todayKey, currentProgress = null) {
+    const entries = Object.values(days || {})
+      .filter((day) => day.date <= todayKey)
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .map((day) => ({ date: day.date, note: day.note || "", ...pageSnapshot(day, page) }));
+    const savedToday = entries.find((entry) => entry.date === todayKey);
+    const daily = savedToday
+      ? { percent: savedToday.percent, done: savedToday.done, total: savedToday.total, saved: true }
+      : currentProgress
+        ? { percent: Number(currentProgress.percent || 0), done: Number(currentProgress.done || 0), total: Number(currentProgress.total || 0), saved: false }
+        : { percent: 0, done: 0, total: 0, saved: false };
+    const average = (range) => {
+      const startKey = addDays(todayKey, -(range - 1));
+      const inRange = entries.filter((entry) => entry.date >= startKey && entry.date <= todayKey);
+      const values = inRange.map((entry) => entry.percent);
+      if (!savedToday && currentProgress) values.push(daily.percent);
+      return {
+        percent: values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length) : 0,
+        savedDays: inRange.length,
+        includesCurrent: !savedToday && Boolean(currentProgress)
+      };
+    };
+    return { daily, weekly: average(7), monthly: average(30), entries };
+  }
 
   function averageForRange(days, startKey, endKey) {
     const entries = Object.values(days || {})
@@ -776,7 +862,7 @@
         const dateLabel = new Date(`${day.date}T00:00:00`).toLocaleDateString(undefined, {
           weekday: "long", day: "numeric", month: "long", year: "numeric"
         });
-        const taskText = (day.tasks || []).map((task) => [
+        const taskText = ["today", "study", "outingPlan"].flatMap((page) => pageSnapshot(day, page).tasks).map((task) => [
           task.title, task.description, task.time, task.startTime, task.endTime, formatTimeRange(task.startTime, task.endTime), task.dueDate,
           dueDateLabel(task.dueDate, todayKey), symbolSearchText(task.symbols)
         ].join(" ")).join(" ");
@@ -804,11 +890,11 @@
     return true;
   }
 
-  function taskConsistency(items, days, todayKey, range = 7) {
+  function taskConsistency(items, days, todayKey, range = 7, page = "today") {
     const entries = recentDays(days, todayKey, range);
     return items.map((item) => {
       const done = entries.filter((day) =>
-        (day.tasks || []).some((task) => task.id === item.id && task.done)
+        pageSnapshot(day, page).tasks.some((task) => task.id === item.id && task.done)
       ).length;
       return { id: item.id, title: item.title, done, total: entries.length, range };
     });
@@ -833,34 +919,166 @@
     return copy;
   }
 
-  function csvCell(value) {
-    const text = String(value ?? "");
-    return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-  }
-
-  function buildCsv(days) {
-    const rows = [["date", "task", "time", "start_time", "end_time", "description", "symbols", "due_date", "done", "day_percent", "daily_note", "saved_at"]];
+  function excelRows(days, page) {
+    const rows = [["Date", "Task", "Time", "Done", "Description", "Daily note"]];
     Object.values(days || {})
       .sort((a, b) => a.date.localeCompare(b.date))
       .forEach((day) => {
-        (day.tasks || []).forEach((task) => {
+        pageSnapshot(day, page).tasks.forEach((task) => {
           rows.push([
             day.date,
-            task.title,
+            task.title || "",
             task.time || formatTimeRange(task.startTime, task.endTime),
-            task.startTime || "",
-            task.endTime || "",
+            task.done ? "Yes" : "No",
             task.description || "",
-            normalizeSymbols(task.symbols).join("|"),
-            task.dueDate || "",
-            task.done ? "yes" : "no",
-            day.percent,
-            day.note || "",
-            day.savedAt || ""
+            day.note || ""
           ]);
         });
       });
-    return rows.map((row) => row.map(csvCell).join(",")).join("\n");
+    return rows;
+  }
+
+  function xmlEscape(value) {
+    return String(value ?? "")
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&apos;");
+  }
+
+  function columnName(index) {
+    let name = "";
+    let value = index + 1;
+    while (value > 0) {
+      const remainder = (value - 1) % 26;
+      name = String.fromCharCode(65 + remainder) + name;
+      value = Math.floor((value - 1) / 26);
+    }
+    return name;
+  }
+
+  function worksheetXml(rows) {
+    const body = rows.map((row, rowIndex) => {
+      const cells = row.map((value, columnIndex) =>
+        `<c r="${columnName(columnIndex)}${rowIndex + 1}" t="inlineStr"><is><t xml:space="preserve">${xmlEscape(value)}</t></is></c>`
+      ).join("");
+      return `<row r="${rowIndex + 1}">${cells}</row>`;
+    }).join("");
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="1" width="13"/><col min="2" max="2" width="34"/><col min="3" max="3" width="18"/><col min="4" max="4" width="10"/><col min="5" max="5" width="42"/><col min="6" max="6" width="34"/></cols><sheetData>${body}</sheetData><autoFilter ref="A1:F${Math.max(1, rows.length)}"/></worksheet>`;
+  }
+
+  const CRC_TABLE = (() => {
+    const table = new Uint32Array(256);
+    for (let n = 0; n < 256; n += 1) {
+      let c = n;
+      for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+      table[n] = c >>> 0;
+    }
+    return table;
+  })();
+
+  function crc32(bytes) {
+    let crc = 0xffffffff;
+    for (const byte of bytes) crc = CRC_TABLE[(crc ^ byte) & 0xff] ^ (crc >>> 8);
+    return (crc ^ 0xffffffff) >>> 0;
+  }
+
+  function zipStored(files) {
+    const encoder = new TextEncoder();
+    const chunks = [];
+    const central = [];
+    let offset = 0;
+    const push = (bytes) => { chunks.push(bytes); offset += bytes.length; };
+    files.forEach(({ name, contents }) => {
+      const nameBytes = encoder.encode(name);
+      const data = typeof contents === "string" ? encoder.encode(contents) : contents;
+      const crc = crc32(data);
+      const local = new DataView(new ArrayBuffer(30));
+      local.setUint32(0, 0x04034b50, true);
+      local.setUint16(4, 20, true);
+      local.setUint16(6, 0x0800, true);
+      local.setUint16(8, 0, true);
+      local.setUint16(10, 0, true);
+      local.setUint16(12, 0x21, true);
+      local.setUint32(14, crc, true);
+      local.setUint32(18, data.length, true);
+      local.setUint32(22, data.length, true);
+      local.setUint16(26, nameBytes.length, true);
+      local.setUint16(28, 0, true);
+      const localOffset = offset;
+      push(new Uint8Array(local.buffer));
+      push(nameBytes);
+      push(data);
+
+      const header = new DataView(new ArrayBuffer(46));
+      header.setUint32(0, 0x02014b50, true);
+      header.setUint16(4, 20, true);
+      header.setUint16(6, 20, true);
+      header.setUint16(8, 0x0800, true);
+      header.setUint16(10, 0, true);
+      header.setUint16(12, 0, true);
+      header.setUint16(14, 0x21, true);
+      header.setUint32(16, crc, true);
+      header.setUint32(20, data.length, true);
+      header.setUint32(24, data.length, true);
+      header.setUint16(28, nameBytes.length, true);
+      header.setUint32(42, localOffset, true);
+      central.push(new Uint8Array(header.buffer), nameBytes);
+    });
+    const centralOffset = offset;
+    central.forEach(push);
+    const end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true);
+    end.setUint16(8, files.length, true);
+    end.setUint16(10, files.length, true);
+    end.setUint32(12, offset - centralOffset, true);
+    end.setUint32(16, centralOffset, true);
+    push(new Uint8Array(end.buffer));
+    const result = new Uint8Array(offset);
+    let position = 0;
+    chunks.forEach((chunk) => { result.set(chunk, position); position += chunk.length; });
+    return result;
+  }
+
+  function buildExcelWorkbook(days) {
+    const sheets = [
+      { name: "Today", page: "today" },
+      { name: "Study", page: "study" },
+      { name: "Outing plan", page: "outingPlan" }
+    ];
+    const workbookSheets = sheets.map((sheet, index) =>
+      `<sheet name="${xmlEscape(sheet.name)}" sheetId="${index + 1}" r:id="rId${index + 1}"/>`
+    ).join("");
+    const workbookRels = sheets.map((sheet, index) =>
+      `<Relationship Id="rId${index + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${index + 1}.xml"/>`
+    ).join("");
+    const contentTypes = sheets.map((sheet, index) =>
+      `<Override PartName="/xl/worksheets/sheet${index + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`
+    ).join("");
+    return zipStored([
+      {
+        name: "[Content_Types].xml",
+        contents: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${contentTypes}</Types>`
+      },
+      {
+        name: "_rels/.rels",
+        contents: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`
+      },
+      {
+        name: "xl/workbook.xml",
+        contents: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${workbookSheets}</sheets></workbook>`
+      },
+      {
+        name: "xl/_rels/workbook.xml.rels",
+        contents: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${workbookRels}</Relationships>`
+      },
+      ...sheets.map((sheet, index) => ({
+        name: `xl/worksheets/sheet${index + 1}.xml`,
+        contents: worksheetXml(excelRows(days, sheet.page))
+      }))
+    ]);
   }
 
   return {
@@ -909,11 +1127,15 @@
     localDateKey,
     addDays,
     createSnapshot,
+    createDaySnapshot,
+    pageSnapshot,
     recentDays,
     summarizeHistory,
+    summarizePageHistory,
     taskConsistency,
     streak,
     moveItem,
-    buildCsv
+    excelRows,
+    buildExcelWorkbook
   };
 });

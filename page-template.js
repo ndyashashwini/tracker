@@ -47,7 +47,7 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-21", footer = "
       <div class="landing-pictures">
         <article class="landing-picture"><h3>📅 Today</h3><div class="mock-screen"><span>✓ Morning class</span><span>○ Cook before 11</span><span>○ Workout</span></div><p>Routine bubbles, round checks, drag and place.</p></article>
         <article class="landing-picture"><h3>📚 Study</h3><div class="mock-screen"><span>○ Practice</span><span>○ Assignment</span><span class="mock-accent">Due Tomorrow</span></div><p>Class practice, symbols, and due dates.</p></article>
-        <article class="landing-picture"><h3>🗺️ Outing plan</h3><div class="mock-screen"><span>○ Buy vegetables</span><span>○ Doctor visit</span><span>○ Pay bill</span></div><p>Shopping, outing, and deadline tasks.</p></article>
+        <article class="landing-picture"><h3><svg class="outing-plan-icon" viewBox="0 0 100 92" aria-hidden="true" focusable="false"><path class="outing-plan-map" d="M16 42 L37 36 L57 42 L82 36 L82 64 L57 70 L37 64 L16 70 Z"/><path class="outing-plan-drop" d="M27 14 C27 -5 73 -5 73 19 C73 36 50 50 50 60 C50 50 27 36 27 19Z"/><circle class="outing-plan-drop-center" cx="50" cy="20" r="8"/></svg>Outing plan</h3><div class="mock-screen"><span>○ Buy vegetables</span><span>○ Doctor visit</span><span>○ Pay bill</span></div><p>Shopping, outing, and deadline tasks.</p></article>
         <article class="landing-picture landing-picture-dark"><h3>🕰️📊 History</h3><div class="mock-screen"><strong class="mock-percent">72%</strong><span>This week · +8%</span><span>🔥 5 day streak</span></div><p>Weekly improvement, consistency, and streak.</p></article>
         <article class="landing-picture"><h3>📅 Calendar</h3><div class="mock-screen"><span>10:00 Team call</span><span>⚠️ Overlap warning</span><span>Move / Keep both</span></div><p>Read-only Google schedule with overlap help.</p></article>
         <article class="landing-picture"><h3>🌸 Profile</h3><div class="mock-screen"><span>Emoji / photo</span><span>Colour · fonts</span><span>Light / Dark</span></div><p>Make Tracker yours, inside the installed app.</p></article>
@@ -112,7 +112,7 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-21", footer = "
     <nav class="page-tabs" aria-label="Tracker pages">
       <button type="button" class="page-tab is-active" data-page="today" aria-pressed="true">📅 Today</button>
       <button type="button" class="page-tab" data-page="study" aria-pressed="false">📚 Study</button>
-      <button type="button" class="page-tab" data-page="outingPlan" aria-pressed="false">🗺️ Outing plan</button>
+      <button type="button" class="page-tab" data-page="outingPlan" aria-pressed="false"><svg class="outing-plan-icon" viewBox="0 0 100 92" aria-hidden="true" focusable="false"><path class="outing-plan-map" d="M16 42 L37 36 L57 42 L82 36 L82 64 L57 70 L37 64 L16 70 Z"/><path class="outing-plan-drop" d="M27 14 C27 -5 73 -5 73 19 C73 36 50 50 50 60 C50 50 27 36 27 19Z"/><circle class="outing-plan-drop-center" cx="50" cy="20" r="8"/></svg>Outing plan</button>
       <button type="button" class="page-tab" data-page="history" aria-pressed="false">📊 History</button>
     </nav>
 
@@ -155,7 +155,6 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-21", footer = "
         <span>📝 Daily note</span>
         <input id="dailyNoteInput" type="text" maxlength="140" placeholder="What improved today? (optional)" />
       </label>
-      <p id="storageStatus" class="storage-status" role="status"></p>
     </section>
 
     <section id="addSection" class="card page-panel">
@@ -191,17 +190,7 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-21", footer = "
         <h2>🕰️📊 History</h2>
         <span id="streakText" class="streak"></span>
       </div>
-      <div id="historySummary" class="history-summary"></div>
-      <div id="historyList" class="history-list"></div>
-      <h3>Task consistency</h3>
-      <div id="consistencyList" class="consistency-list"></div>
-      <div class="button-row export-row">
-        <button id="exportCsvBtn" class="secondary" type="button">Export CSV</button>
-        <button id="exportJsonBtn" class="secondary backup-now-btn" type="button">Backup now (JSON)</button>
-        <label class="import-label secondary" for="importJsonInput">Restore backup</label>
-        <input id="importJsonInput" type="file" accept="application/json,.json" hidden />
-      </div>
-      <p id="historyStorageStatus" class="storage-status" role="status"></p>
+      <div id="historyAccordion" class="history-accordion"></div>
     </section>
 
     <footer>${footer}</footer>
@@ -349,12 +338,15 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-21", footer = "
       <div class="settings-panel-section" data-settings-panel="data" hidden>
       <div class="settings-section">
         <h3>Data &amp; Backup</h3>
-        <p class="muted settings-note">Your TrackerData folder, Save day history, and last saved status stay as they are. Export CSV is in History.</p>
+        <p class="muted settings-note">Your TrackerData folder, Save day history, and last saved status stay as they are. Download Excel has Today, Study, and Outing plan sheets. Backup and download controls are here only.</p>
         <h4 class="settings-subheading">Backup before sync</h4>
         <p class="muted settings-note">Make a backup before future Firebase sync. Backup now downloads JSON and also saves a dated folder backup if your TrackerData folder is connected.</p>
         <div class="button-row">
           <button class="secondary backup-now-btn" type="button">Backup now</button>
           <label class="import-label secondary" for="importJsonInput">Restore backup</label>
+          <button id="downloadExcelBtn" class="secondary" type="button">Download Excel</button>
+          <button id="downloadJsonBtn" class="secondary" type="button">Download JSON backup</button>
+          <input id="importJsonInput" type="file" accept="application/json,.json" hidden />
         </div>
       </div>
 

@@ -39,14 +39,10 @@ const storageSetup = document.querySelector("#storageSetup");
 const storageSetupNote = document.querySelector("#storageSetupNote");
 const chooseFolderBtn = document.querySelector("#chooseFolderBtn");
 const useBrowserStorageBtn = document.querySelector("#useBrowserStorageBtn");
-const storageStatus = document.querySelector("#storageStatus");
-const historyStorageStatus = document.querySelector("#historyStorageStatus");
-const historySummary = document.querySelector("#historySummary");
-const historyList = document.querySelector("#historyList");
-const consistencyList = document.querySelector("#consistencyList");
+const historyAccordion = document.querySelector("#historyAccordion");
 const streakText = document.querySelector("#streakText");
-const exportCsvBtn = document.querySelector("#exportCsvBtn");
-const exportJsonBtn = document.querySelector("#exportJsonBtn");
+const downloadExcelBtn = document.querySelector("#downloadExcelBtn");
+const downloadJsonBtn = document.querySelector("#downloadJsonBtn");
 const importJsonInput = document.querySelector("#importJsonInput");
 const settingsOverlay = document.querySelector("#settingsOverlay");
 const closeSettingsBtn = document.querySelector("#closeSettingsBtn");
@@ -257,6 +253,7 @@ clockPickerOverlay?.addEventListener("keydown", (event) => {
   else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
 });
 
+const OUTING_PLAN_ICON = `<svg class="outing-plan-icon" viewBox="0 0 100 92" aria-hidden="true" focusable="false"><path class="outing-plan-map" d="M16 42 L37 36 L57 42 L82 36 L82 64 L57 70 L37 64 L16 70 Z"/><path class="outing-plan-drop" d="M27 14 C27 -5 73 -5 73 19 C73 36 50 50 50 60 C50 50 27 36 27 19Z"/><circle class="outing-plan-drop-center" cx="50" cy="20" r="8"/></svg>`;
 const PAGE_CONFIG = {
   today: { title: "Today", addTitle: "Add an item", filters: ["important", "urgent", "time", "deadline", "study", "health", "home"] },
   study: { title: "Study", addTitle: "Add a study item", filters: ["important", "urgent", "deadline", "time", "study"] },
@@ -285,6 +282,7 @@ let persistResolvers = [];
 let searchOpen = false;
 let highlightTaskId = "";
 let highlightHistoryDate = "";
+let openHistorySection = "today";
 let highlightTimer = null;
 let deletedTaskUndo = null;
 let undoTimer = null;
@@ -319,22 +317,35 @@ function normalizeSettings(settings = {}) {
   return window.Routine.normalizeSettings(settings, PROFILE_EMOJIS);
 }
 
+function normalizeSnapshotPage(page, date) {
+  const tasks = Array.isArray(page?.tasks) ? page.tasks.map((task) => ({
+    ...normalizeTask(task, date),
+    done: task.done === true
+  })) : [];
+  const doneIds = Array.isArray(page?.doneIds) ? page.doneIds : tasks.filter((task) => task.done).map((task) => task.id);
+  const result = window.Routine.progress(tasks, doneIds);
+  return { tasks, doneIds, done: result.done, total: result.total, percent: result.percent };
+}
+
 function normalizeDays(days) {
   if (!days || typeof days !== "object") return {};
-  return Object.fromEntries(Object.entries(days).map(([date, day]) => [date, {
-    ...day,
-    date: day?.date || date,
-    tasks: Array.isArray(day?.tasks) ? day.tasks.map((task) => ({
-      ...normalizeTask(task, day?.date || date),
-      done: task.done === true
-    })) : [],
-    doneIds: Array.isArray(day?.doneIds) ? day.doneIds : [],
-    done: Number(day?.done || 0),
-    total: Number(day?.total || 0),
-    percent: Number(day?.percent || 0),
-    note: typeof day?.note === "string" ? day.note : "",
-    savedAt: day?.savedAt || ""
-  }]));
+  return Object.fromEntries(Object.entries(days).map(([date, day]) => {
+    const dayDate = day?.date || date;
+    const today = normalizeSnapshotPage(day?.pages?.today || day, dayDate);
+    const study = normalizeSnapshotPage(day?.pages?.study, dayDate);
+    const outingPlan = normalizeSnapshotPage(day?.pages?.outingPlan, dayDate);
+    return [date, {
+      date: dayDate,
+      tasks: today.tasks,
+      doneIds: today.doneIds,
+      done: today.done,
+      total: today.total,
+      percent: today.percent,
+      pages: { today, study, outingPlan },
+      note: typeof day?.note === "string" ? day.note : "",
+      savedAt: day?.savedAt || ""
+    }];
+  }));
 }
 
 function initialState() {
@@ -427,8 +438,6 @@ function formatSaveTime(date = new Date()) {
 }
 
 function setStorageStatus(message) {
-  if (storageStatus) storageStatus.textContent = message;
-  if (historyStorageStatus) historyStorageStatus.textContent = message;
   if (lastSavedStatus) lastSavedStatus.textContent = message;
 }
 
@@ -1979,70 +1988,87 @@ function renderFilters() {
   });
 }
 
-function renderHistory() {
-  const summary7 = window.Routine.summarizeHistory(state.days, todayKey, 7);
-  const summary30 = window.Routine.summarizeHistory(state.days, todayKey, 30);
-  const streak = window.Routine.streak(state.days, todayKey);
-  streakText.textContent = streak ? `${streak} day streak` : "";
+function historyDonut(label, percent, detail) {
+  const wrap = document.createElement("div");
+  wrap.className = "history-chart";
+  const donut = document.createElement("div");
+  donut.className = "history-donut";
+  donut.style.setProperty("--history-percent", `${Math.max(0, Math.min(100, percent))}%`);
+  donut.setAttribute("role", "img");
+  donut.setAttribute("aria-label", `${label} ${percent}%`);
+  const value = document.createElement("strong");
+  value.textContent = `${percent}%`;
+  donut.appendChild(value);
+  const name = document.createElement("span");
+  name.className = "history-chart-label";
+  name.textContent = label;
+  const note = document.createElement("span");
+  note.className = "history-chart-detail";
+  note.textContent = detail;
+  wrap.append(donut, name, note);
+  return wrap;
+}
 
-  historySummary.innerHTML = "";
-  [
-    [`${summary7.average}%`, `Last 7 days average (${summary7.savedDays} saved)`],
-    [`${summary30.average}%`, `Last 30 days average (${summary30.savedDays} saved)`]
-  ].forEach(([value, label]) => {
-    const box = document.createElement("div");
-    box.className = "summary-box";
-    const strong = document.createElement("strong");
-    strong.textContent = value;
-    const span = document.createElement("span");
-    span.textContent = label;
-    box.append(strong, span);
-    historySummary.appendChild(box);
+function renderHistorySection(page, title, currentTasks, currentDoneIds) {
+  const current = window.Routine.progress(currentTasks, currentDoneIds);
+  const summary = window.Routine.summarizePageHistory(state.days, page, todayKey, current);
+  const section = document.createElement("section");
+  section.className = "version-entry history-entry";
+  const heading = document.createElement("h3");
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = "version-toggle history-toggle";
+  const isOpen = openHistorySection === page;
+  toggle.setAttribute("aria-expanded", String(isOpen));
+  toggle.setAttribute("aria-controls", `historyPanel-${page}`);
+  const titleSpan = document.createElement("span");
+  titleSpan.textContent = title;
+  const chevron = document.createElement("span");
+  chevron.className = "version-chevron";
+  chevron.setAttribute("aria-hidden", "true");
+  chevron.textContent = "⌄";
+  toggle.append(titleSpan, chevron);
+  toggle.addEventListener("click", () => {
+    openHistorySection = openHistorySection === page ? "" : page;
+    renderHistory();
   });
+  heading.appendChild(toggle);
 
-  const weekly = window.Routine.weeklyImprovement(state.days, todayKey);
-  const weeklyBox = document.createElement("div");
-  weeklyBox.className = "summary-box weekly-box";
-  const weeklyStrong = document.createElement("strong");
-  const weeklySpan = document.createElement("span");
-  if (weekly.hasComparison) {
-    const sign = weekly.difference > 0 ? "+" : "";
-    weeklyStrong.textContent = `📈 ${sign}${weekly.difference}%`;
-    weeklySpan.textContent =
-      `Weekly improvement · This week ${weekly.thisWeek.average}% · Last week ${weekly.lastWeek.average}%`;
-  } else if (weekly.thisWeek.average !== null) {
-    weeklyStrong.textContent = `${weekly.thisWeek.average}%`;
-    weeklySpan.textContent = "This week · save days last week to compare improvement";
-  } else {
-    weeklyStrong.textContent = "—";
-    weeklySpan.textContent = "Weekly improvement · save a day to start";
-  }
-  weeklyBox.append(weeklyStrong, weeklySpan);
-  historySummary.appendChild(weeklyBox);
+  const panel = document.createElement("div");
+  panel.id = `historyPanel-${page}`;
+  panel.className = "version-panel history-panel";
+  panel.hidden = !isOpen;
 
-  historyList.innerHTML = "";
-  const entries = Object.values(state.days).sort((a, b) => b.date.localeCompare(a.date));
+  const charts = document.createElement("div");
+  charts.className = "history-charts";
+  charts.append(
+    historyDonut("Daily", summary.daily.percent, summary.daily.saved ? `${summary.daily.done}/${summary.daily.total} saved` : `${summary.daily.done}/${summary.daily.total} today`),
+    historyDonut("Weekly", summary.weekly.percent, `${summary.weekly.savedDays} saved day${summary.weekly.savedDays === 1 ? "" : "s"}`),
+    historyDonut("Monthly", summary.monthly.percent, `${summary.monthly.savedDays} saved day${summary.monthly.savedDays === 1 ? "" : "s"}`)
+  );
+  panel.appendChild(charts);
+
+  const entries = [...summary.entries].sort((a, b) => b.date.localeCompare(a.date));
+  const list = document.createElement("div");
+  list.className = "history-list";
   if (!entries.length) {
     const empty = document.createElement("p");
     empty.className = "muted";
-    empty.textContent = "No saved days yet. Tick today's tasks and press Save day tonight.";
-    historyList.appendChild(empty);
+    empty.textContent = page === "study"
+      ? "No saved Study days yet. Press Save day to save Today, Study, and Outing plan together."
+      : "No saved days yet. Press Save day tonight.";
+    list.appendChild(empty);
   }
   entries.forEach((day) => {
     const row = document.createElement("div");
     row.className = "history-row";
+    if (page === "today") row.dataset.historyDate = day.date;
+    row.classList.toggle("is-highlighted", page === "today" && highlightHistoryDate === day.date);
+    const dateWrap = document.createElement("span");
     const date = document.createElement("span");
     date.textContent = new Date(`${day.date}T00:00:00`).toLocaleDateString(undefined, {
-      weekday: "short",
-      day: "numeric",
-      month: "short",
-      year: "numeric"
+      weekday: "short", day: "numeric", month: "short", year: "numeric"
     });
-    const score = document.createElement("strong");
-    score.textContent = `${day.percent}% (${day.done}/${day.total})`;
-    row.dataset.historyDate = day.date;
-    row.classList.toggle("is-highlighted", highlightHistoryDate === day.date);
-    const dateWrap = document.createElement("span");
     dateWrap.appendChild(date);
     if (day.note) {
       const note = document.createElement("span");
@@ -2050,21 +2076,49 @@ function renderHistory() {
       note.textContent = `📝 ${day.note}`;
       dateWrap.appendChild(note);
     }
+    const score = document.createElement("strong");
+    score.textContent = `${day.percent}% (${day.done}/${day.total})`;
     row.append(dateWrap, score);
-    historyList.appendChild(row);
+    list.appendChild(row);
   });
+  panel.appendChild(list);
 
-  consistencyList.innerHTML = "";
-  window.Routine.taskConsistency(state.tasks, state.days, todayKey, 7).forEach((item) => {
+  const consistencyTitle = document.createElement("h4");
+  consistencyTitle.className = "history-consistency-title";
+  consistencyTitle.textContent = "Task consistency · last 7 saved days";
+  panel.appendChild(consistencyTitle);
+  const consistency = document.createElement("div");
+  consistency.className = "consistency-list";
+  const consistencyItems = window.Routine.taskConsistency(currentTasks, state.days, todayKey, 7, page);
+  if (!consistencyItems.length) {
+    const empty = document.createElement("p");
+    empty.className = "muted";
+    empty.textContent = "No current tasks to compare yet.";
+    consistency.appendChild(empty);
+  }
+  consistencyItems.forEach((item) => {
     const row = document.createElement("div");
     row.className = "consistency-row";
-    const title = document.createElement("span");
-    title.textContent = item.title;
+    const taskTitle = document.createElement("span");
+    taskTitle.textContent = item.title;
     const score = document.createElement("span");
     score.textContent = item.total ? `done ${item.done} of last ${item.total} saved days` : "no saved days yet";
-    row.append(title, score);
-    consistencyList.appendChild(row);
+    row.append(taskTitle, score);
+    consistency.appendChild(row);
   });
+  panel.appendChild(consistency);
+  section.append(heading, panel);
+  return section;
+}
+
+function renderHistory() {
+  const streak = window.Routine.streak(state.days, todayKey);
+  streakText.textContent = streak ? `🔥 ${streak} day streak` : "";
+  historyAccordion.innerHTML = "";
+  historyAccordion.append(
+    renderHistorySection("today", "📅 Today history", state.tasks, state.current.doneIds),
+    renderHistorySection("study", "📚 Study history", state.studyTasks, state.current.studyDoneIds)
+  );
 }
 
 function attachWholeBubbleDrag(li, item) {
@@ -2449,9 +2503,10 @@ function render() {
     return;
   }
 
-  pageTitle.textContent = PAGE_CONFIG[activePage].title;
+  if (activePage === "outingPlan") pageTitle.innerHTML = `${OUTING_PLAN_ICON}<span>Outing plan</span>`;
+  else pageTitle.textContent = PAGE_CONFIG[activePage].title;
   addTitle.textContent = PAGE_CONFIG[activePage].addTitle;
-  saveDayBtn.hidden = activePage !== "today";
+  saveDayBtn.hidden = false;
   if (budgetAppBtn) budgetAppBtn.hidden = activePage !== "outingPlan";
   renderSchedule();
   renderFilters();
@@ -2486,6 +2541,7 @@ function openSearchResult(result) {
   editingId = null;
   highlightTaskId = result.id || "";
   highlightHistoryDate = result.date || "";
+  if (result.page === "history") openHistorySection = "today";
   render();
   requestAnimationFrame(() => {
     const selector = result.date
@@ -2513,12 +2569,13 @@ function renderSearchResults() {
     return;
   }
   const grouped = window.Routine.searchAll(state, query, todayKey);
-  const labels = { today: "📅 Today", study: "📚 Study", outingPlan: "🗺️ Outing plan", history: "📊 History" };
+  const labels = { today: "📅 Today", study: "📚 Study", outingPlan: "Outing plan", history: "📊 History" };
   Object.entries(grouped).forEach(([page, results]) => {
     const group = document.createElement("div");
     group.className = "search-group";
     const heading = document.createElement("h3");
-    heading.textContent = labels[page];
+    if (page === "outingPlan") heading.innerHTML = `${OUTING_PLAN_ICON}<span>Outing plan</span>`;
+    else heading.textContent = labels[page];
     group.appendChild(heading);
     if (!results.length) {
       const empty = document.createElement("p");
@@ -2618,10 +2675,13 @@ addForm.addEventListener("submit", (event) => {
 });
 
 async function saveToday() {
-  state.days[todayKey] = window.Routine.createSnapshot(
+  state.days[todayKey] = window.Routine.createDaySnapshot(
     todayKey,
-    state.tasks,
-    state.current.doneIds,
+    {
+      today: { tasks: state.tasks, doneIds: state.current.doneIds },
+      study: { tasks: state.studyTasks, doneIds: state.current.studyDoneIds },
+      outingPlan: { tasks: state.outingPlanTasks, doneIds: state.current.outingPlanDoneIds }
+    },
     new Date().toISOString(),
     state.current.dailyNote || ""
   );
@@ -2648,8 +2708,17 @@ function downloadFile(fileName, contents, type) {
   URL.revokeObjectURL(url);
 }
 
-exportCsvBtn.addEventListener("click", () => {
-  downloadFile(`tracker-history-${todayKey}.csv`, window.Routine.buildCsv(state.days), "text/csv;charset=utf-8");
+downloadExcelBtn.addEventListener("click", () => {
+  downloadFile(
+    `tracker-history-${todayKey}.xlsx`,
+    window.Routine.buildExcelWorkbook(state.days),
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+  );
+  setStorageStatus(`💾 Excel downloaded · ${formatSaveTime()}`);
+});
+downloadJsonBtn.addEventListener("click", () => {
+  downloadFile(`tracker-backup-${todayKey}.json`, JSON.stringify(state, null, 2), "application/json;charset=utf-8");
+  setStorageStatus(`💾 Backup JSON downloaded · ${formatSaveTime()}`);
 });
 async function backupNow() {
   downloadFile(`tracker-backup-${todayKey}.json`, JSON.stringify(state, null, 2), "application/json;charset=utf-8");
