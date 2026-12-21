@@ -255,7 +255,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   const styles = fs.readFileSync(path.join(root, "styles.css"), "utf8");
   const worker = fs.readFileSync(path.join(root, "service-worker.js"), "utf8");
 
-  assert.equal(APP_VERSION, "20261221-17");
+  assert.equal(APP_VERSION, "20261221-18");
   assert.ok(WHATS_NEW.length >= 3);
   assert.match(template, /id="searchBtn"[^>]*>🔎/);
   assert.ok(template.indexOf('id="searchBtn"') < template.indexOf('id="profileBtn"'));
@@ -273,7 +273,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   assert.match(template, /Save-day reminder/);
   assert.match(template, /What's new/);
   assert.match(template, /Task deleted/);
-  assert.match(template, /20261221-17/);
+  assert.match(template, /20261221-18/);
 
   assert.match(appScript, /searchAll\(state, query, todayKey\)/);
   assert.match(appScript, /addRecentColor/);
@@ -289,7 +289,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   assert.match(appScript, /shouldShowReminder/);
   assert.match(appScript, /Notification\.requestPermission/);
   assert.match(appScript, /whatsNewSeenVersion/);
-  assert.match(appScript, /service-worker\.js\?v=20261221-17/);
+  assert.match(appScript, /service-worker\.js\?v=20261221-18/);
   assert.doesNotMatch(appScript, /APP_COLORS|color\.light|color\.dark/);
 
   assert.match(styles, /\.profile-btn \{[^}]*width: 52px;[^}]*min-width: 52px;[^}]*max-width: 52px;[^}]*height: 52px;[^}]*flex: 0 0 52px;/s);
@@ -300,7 +300,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   assert.match(styles, /\.search-line \{[^}]*border-bottom: 2px solid var\(--accent\);[^}]*background: transparent;/s);
   assert.match(styles, /html\[data-theme="dark"\] \{[^}]*--accent: #f5f3ef;[^}]*--accent-soft: #343943;/s);
   assert.doesNotMatch(styles, /#62b98d|accent-color/);
-  assert.match(worker, /tracker-v17/);
+  assert.match(worker, /tracker-v18/);
 });
 
 
@@ -498,7 +498,7 @@ test("landing page, settings sections, calendar auto-refresh, shared version his
   assert.deepEqual(WHATS_NEW, VERSION_HISTORY[0].changes);
   assert.deepEqual(
     VERSION_HISTORY.slice(0, 4).map((entry) => entry.version),
-    ["20261221-17", "20261221-16", "20261221-15", "20261221-14"]
+    ["20261221-18", "20261221-17", "20261221-16", "20261221-15"]
   );
   assert.ok(VERSION_HISTORY.length >= 6);
   assert.match(appScript, /VERSION_HISTORY\[0\]\.changes/);
@@ -519,7 +519,7 @@ test("landing page, settings sections, calendar auto-refresh, shared version his
   assert.match(template, /Chrome Apps/);
   assert.match(template, /id="openAppGuidance"/);
   assert.match(template, /id="landingVersionHistory"/);
-  assert.match(template, /Latest version <strong>20261221-17<\/strong>/);
+  assert.match(template, /Latest version <strong>20261221-18<\/strong>/);
   assert.match(styles, /html\[data-surface="landing"\] #trackerApp/);
   assert.match(styles, /html\[data-surface="app"\] #landingPage/);
   // Landing never renders/persists the personal app
@@ -603,4 +603,30 @@ test("compact settings sidebar, bracket task time, smaller description", () => {
   assert.match(styles, /\.item-description \{[\s\S]*?font-size: \.84rem;[\s\S]*?line-height: 1\.35;[\s\S]*?margin-top: 2px;/);
   assert.match(styles, /\.checklist li\.task-bubble \{[\s\S]*?padding: 11px 12px 11px 17px;/);
   assert.match(styles, /\.app \{[\s\S]*?padding: 20px 16px 32px;/);
+});
+
+test("Add/Edit form: title+time label row1, start+end row2, description below", () => {
+  const template = fs.readFileSync(path.join(root, "page-template.js"), "utf8");
+  const appScript = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  const styles = fs.readFileSync(path.join(root, "styles.css"), "utf8");
+  // Row 1: exact title placeholder + time label, before the time-fields row
+  assert.match(template, /id="newTitle"[^>]*placeholder="Title e\.g\. Workout"/);
+  assert.doesNotMatch(template, /Read 10 pages/);
+  assert.ok(template.indexOf('id="newTitle"') < template.indexOf('id="newTime"'));
+  assert.ok(template.indexOf('id="newTime"') < template.indexOf('class="time-fields"'));
+  // Row 2: start + end inside one time-fields wrapper, description after it
+  const row2 = template.slice(template.indexOf('class="time-fields"'), template.indexOf('id="newDescription"'));
+  assert.match(row2, /<span>Start time<\/span>[\s\S]*id="newStartTime"[\s\S]*<span>End time<\/span>[\s\S]*id="newEndTime"/);
+  assert.ok(template.indexOf('id="newDescription"') > template.indexOf('id="newEndTime"'));
+  // Edit form: same placeholder + same append order (title, label, timeFields, error, description)
+  assert.match(appScript, /titleInput\.placeholder = "Title e\.g\. Workout";/);
+  assert.match(appScript, /timeInput\.placeholder = "Time label \(optional\)";/);
+  assert.match(appScript, /form\.append\(titleInput, timeInput, timeFields, timeError, descriptionInput, dueDateWrap, symbolField, keepControl\.element, editActions\);/);
+  // Two-column form grid; time-fields full row, equal columns; responsive stack only when narrow
+  assert.match(styles, /\.task-form \{[\s\S]*?grid-template-columns: minmax\(0, 1\.6fr\) minmax\(0, 1fr\);/);
+  assert.match(styles, /\.task-form \.time-fields, \.task-form \.form-error \{ grid-column: 1 \/ -1; \}/);
+  assert.match(styles, /\.time-fields \{[\s\S]*?grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\);/);
+  assert.match(styles, /@media \(max-width: 520px\) \{[\s\S]*?\.task-form \{ grid-template-columns: 1fr; \}/);
+  assert.match(styles, /@media \(max-width: 360px\) \{[\s\S]*?\.time-fields \{ grid-template-columns: 1fr; \}/);
+  assert.doesNotMatch(styles, /grid-template-columns: 1fr 170px auto/);
 });

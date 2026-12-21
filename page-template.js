@@ -1,4 +1,4 @@
-function renderPage({ assetBase = "./", assetVersion = "20261221-17", footer = "" } = {}) {
+function renderPage({ assetBase = "./", assetVersion = "20261221-18", footer = "" } = {}) {
   const asset = (file) => `${assetBase}${file}?v=${assetVersion}`;
   return `<!DOCTYPE html>
 <html lang="en" data-theme="light">
@@ -76,7 +76,7 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-17", footer = "
 
     <section class="landing-card" aria-labelledby="landingVersionsTitle">
       <h2 id="landingVersionsTitle">Version history</h2>
-      <p class="muted">Latest version <strong>20261221-17</strong>. Tap a version to open or close what changed.</p>
+      <p class="muted">Latest version <strong>20261221-18</strong>. Tap a version to open or close what changed.</p>
       <div id="landingVersionHistory" class="version-history"></div>
     </section>
   </main>
@@ -158,10 +158,12 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-17", footer = "
     <section id="addSection" class="card page-panel">
       <h2 id="addTitle">Add an item</h2>
       <form id="addForm" class="task-form">
-        <input id="newTitle" type="text" placeholder="e.g. Read 10 pages" required />
+        <input id="newTitle" type="text" placeholder="Title e.g. Workout" required />
         <input id="newTime" type="text" placeholder="Time label (optional)" />
-        <div class="time-field"><span>Start time</span><input id="newStartTime" type="hidden" /><button class="clock-time-btn" type="button" data-clock-target="newStartTime" data-clock-label="Task start time" aria-haspopup="dialog">🕘 Choose time</button></div>
-        <div class="time-field"><span>End time</span><input id="newEndTime" type="hidden" /><button class="clock-time-btn" type="button" data-clock-target="newEndTime" data-clock-label="Task end time" aria-haspopup="dialog">🕘 Choose time</button></div>
+        <div class="time-fields">
+          <div class="time-field"><span>Start time</span><input id="newStartTime" type="hidden" /><button class="clock-time-btn" type="button" data-clock-target="newStartTime" data-clock-label="Task start time" aria-haspopup="dialog">🕘 Choose time</button></div>
+          <div class="time-field"><span>End time</span><input id="newEndTime" type="hidden" /><button class="clock-time-btn" type="button" data-clock-target="newEndTime" data-clock-label="Task end time" aria-haspopup="dialog">🕘 Choose time</button></div>
+        </div>
         <p id="newTimeError" class="form-error" role="alert" hidden></p>
         <textarea id="newDescription" placeholder="Description (optional)" rows="2"></textarea>
         <label id="newDueDateWrap" class="due-date-wrap" hidden>
@@ -350,7 +352,7 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-17", footer = "
         <h3>App &amp; Version</h3>
         <button id="updateAppBtn" class="update-btn" type="button" disabled>Update app</button>
         <p id="updateStatus" class="update-status" role="status">No update available.</p>
-        <p class="muted settings-note">Tracker version <span id="appVersion">20261221-17</span></p>
+        <p class="muted settings-note">Tracker version <span id="appVersion">20261221-18</span></p>
         <h4 class="settings-subheading">Version history</h4>
         <div id="settingsVersionHistory" class="version-history version-history-compact"></div>
       </div>

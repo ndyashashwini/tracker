@@ -368,10 +368,13 @@ html[data-theme="dark"] .danger-btn, html[data-theme="dark"] .uninstall-btn { co
 
 .task-form {
   display: grid;
-  grid-template-columns: 1fr 170px auto;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
   gap: 10px;
+  align-items: start;
 }
-.task-form textarea, .task-form .symbol-picker { grid-column: 1 / -1; }
+.task-form textarea, .task-form .symbol-picker, .task-form .due-date-wrap,
+.task-form .edit-actions, .task-form > button[type="submit"] { grid-column: 1 / -1; }
+.task-form > button[type="submit"] { justify-self: start; }
 input[type="text"], textarea {
   width: 100%;
   border: 1px solid var(--border);
@@ -745,8 +748,8 @@ label:has(> .round-checkbox-input:focus-visible) > .round-checkbox {
 
 @media (max-width: 620px) {
   .app { padding-inline: 12px; }
-  .task-form { grid-template-columns: 1fr; }
-  .task-form textarea, .task-form .symbol-picker { grid-column: auto; }
+  .task-form { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 8px; }
+  .task-form textarea, .task-form .symbol-picker { grid-column: 1 / -1; }
   .page-tab { font-size: .86rem; }
   .history-summary { grid-template-columns: 1fr; }
   .settings-panel { padding: 18px; }
@@ -821,13 +824,14 @@ label:has(> .round-checkbox-input:focus-visible) > .round-checkbox {
 }
 .time-fields {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
 }
 .task-form .time-fields, .task-form .form-error { grid-column: 1 / -1; }
 .time-field {
   display: grid;
   gap: 6px;
+  min-width: 0;
   color: var(--muted);
   font-weight: 650;
 }
@@ -870,7 +874,10 @@ html[data-theme="dark"] .overlap-warning { border-color: #d99a25; }
   gap: 8px;
   cursor: pointer;
 }
-@media (max-width: 620px) {
+@media (max-width: 520px) {
+  .task-form { grid-template-columns: 1fr; }
+}
+@media (max-width: 360px) {
   .time-fields { grid-template-columns: 1fr; }
 }
 

@@ -15,10 +15,19 @@
     { id: "shopping", icon: "🛒", label: "Shopping" }
   ];
 
-  const APP_VERSION = "20261221-17";
+  const APP_VERSION = "20261221-18";
   // One shared list: the website landing page and the in-app What's new
   // both read VERSION_HISTORY, so they can never disagree.
   const VERSION_HISTORY = [
+    {
+      version: "20261221-18",
+      title: "Clean Add/Edit form layout",
+      changes: [
+        "Title and Time label sit together on the first line",
+        "Start time and End time sit side by side on the second line",
+        "Description stays below, with symbols, due date, and Keep for next day unchanged"
+      ]
+    },
     {
       version: "20261221-17",
       title: "Compact layout + bracket time",

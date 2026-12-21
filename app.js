@@ -1105,7 +1105,7 @@ if ("serviceWorker" in navigator) {
   window.addEventListener("load", async () => {
     try {
       serviceWorkerRegistration = await navigator.serviceWorker.register(
-        "./service-worker.js?v=20261221-17"
+        "./service-worker.js?v=20261221-18"
       );
       if (serviceWorkerRegistration.waiting && navigator.serviceWorker.controller) {
         markUpdateAvailable();
@@ -2045,6 +2045,7 @@ function renderTask(item) {
     titleInput.type = "text";
     titleInput.value = item.title;
     titleInput.required = true;
+    titleInput.placeholder = "Title e.g. Workout";
     titleInput.setAttribute("aria-label", "Task title");
     const timeInput = document.createElement("input");
     timeInput.type = "text";
