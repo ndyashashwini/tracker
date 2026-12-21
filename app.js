@@ -1105,7 +1105,7 @@ if ("serviceWorker" in navigator) {
   window.addEventListener("load", async () => {
     try {
       serviceWorkerRegistration = await navigator.serviceWorker.register(
-        "./service-worker.js?v=20261221-16"
+        "./service-worker.js?v=20261221-17"
       );
       if (serviceWorkerRegistration.waiting && navigator.serviceWorker.controller) {
         markUpdateAvailable();
@@ -2003,16 +2003,14 @@ function renderTask(item) {
   title.className = "item-title";
   const icons = symbolText(item.symbols);
   title.textContent = icons ? `${icons} ${item.title}` : item.title;
-  text.appendChild(title);
-  const displayTime = item.startTime && item.endTime
-    ? window.Routine.formatTimeRange(item.startTime, item.endTime)
-    : item.time;
-  if (displayTime) {
-    const time = document.createElement("div");
-    time.className = "item-time";
-    time.textContent = displayTime;
-    text.appendChild(time);
+  const bracketTime = window.Routine.formatTaskTimeBracket(item);
+  if (bracketTime) {
+    const time = document.createElement("span");
+    time.className = "item-time-bracket";
+    time.textContent = ` (${bracketTime})`;
+    title.appendChild(time);
   }
+  text.appendChild(title);
   if ((activePage === "study" || activePage === "life") && item.dueDate) {
     const due = document.createElement("div");
     const dueLabel = window.Routine.dueDateLabel(item.dueDate, todayKey);

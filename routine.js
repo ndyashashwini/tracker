@@ -15,10 +15,20 @@
     { id: "shopping", icon: "🛒", label: "Shopping" }
   ];
 
-  const APP_VERSION = "20261221-16";
+  const APP_VERSION = "20261221-17";
   // One shared list: the website landing page and the in-app What's new
   // both read VERSION_HISTORY, so they can never disagree.
   const VERSION_HISTORY = [
+    {
+      version: "20261221-17",
+      title: "Compact layout + bracket time",
+      changes: [
+        "Settings menu items sit close together at the top, with no stretched gaps",
+        "Task time shows in brackets after the task name, like Class (7 to 9 AM)",
+        "Task description is a little smaller below the task",
+        "Less wasted space in the header, tabs, filters, and task bubbles"
+      ]
+    },
     {
       version: "20261221-16",
       title: "Clock time picker",
@@ -240,6 +250,31 @@
     return isClockTime(endTime)
       ? `${formatClockTime(startTime)}-${formatClockTime(endTime)}`
       : formatClockTime(startTime);
+  }
+
+  function compactClockParts(value) {
+    const minutes = clockToMinutes(value);
+    if (minutes === null) return null;
+    const hours24 = Math.floor(minutes / 60);
+    return {
+      text: `${hours24 % 12 || 12}${minutes % 60 ? `:${String(minutes % 60).padStart(2, "0")}` : ""}`,
+      suffix: hours24 >= 12 ? "PM" : "AM"
+    };
+  }
+
+  // Display-only label for the task bubble, e.g. "7 to 9 AM" or
+  // "after class". Stored start/end/label values are never changed.
+  function formatTaskTimeBracket(task = {}) {
+    const start = compactClockParts(task.startTime);
+    const end = compactClockParts(task.endTime);
+    if (start && end) {
+      return start.suffix === end.suffix
+        ? `${start.text} to ${end.text} ${end.suffix}`
+        : `${start.text} ${start.suffix} to ${end.text} ${end.suffix}`;
+    }
+    const label = String(task.time || "").trim().replace(/^\((.*)\)$/, "$1").trim();
+    if (label) return label;
+    return start ? `${start.text} ${start.suffix}` : "";
   }
 
   function parseLegacyTimeRange(value) {
@@ -801,6 +836,7 @@
     minutesToClock,
     formatClockTime,
     formatTimeRange,
+    formatTaskTimeBracket,
     parseLegacyTimeRange,
     validateTaskTimes,
     normalizeCalendarList,

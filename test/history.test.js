@@ -29,6 +29,7 @@ const {
   isValidProfileName,
   parseLegacyTimeRange,
   validateTaskTimes,
+  formatTaskTimeBracket,
   normalizeCalendarList,
   normalizeCalendarEvent,
   normalizeCalendarEvents,
@@ -254,7 +255,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   const styles = fs.readFileSync(path.join(root, "styles.css"), "utf8");
   const worker = fs.readFileSync(path.join(root, "service-worker.js"), "utf8");
 
-  assert.equal(APP_VERSION, "20261221-16");
+  assert.equal(APP_VERSION, "20261221-17");
   assert.ok(WHATS_NEW.length >= 3);
   assert.match(template, /id="searchBtn"[^>]*>🔎/);
   assert.ok(template.indexOf('id="searchBtn"') < template.indexOf('id="profileBtn"'));
@@ -272,7 +273,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   assert.match(template, /Save-day reminder/);
   assert.match(template, /What's new/);
   assert.match(template, /Task deleted/);
-  assert.match(template, /20261221-16/);
+  assert.match(template, /20261221-17/);
 
   assert.match(appScript, /searchAll\(state, query, todayKey\)/);
   assert.match(appScript, /addRecentColor/);
@@ -288,7 +289,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   assert.match(appScript, /shouldShowReminder/);
   assert.match(appScript, /Notification\.requestPermission/);
   assert.match(appScript, /whatsNewSeenVersion/);
-  assert.match(appScript, /service-worker\.js\?v=20261221-16/);
+  assert.match(appScript, /service-worker\.js\?v=20261221-17/);
   assert.doesNotMatch(appScript, /APP_COLORS|color\.light|color\.dark/);
 
   assert.match(styles, /\.profile-btn \{[^}]*width: 52px;[^}]*min-width: 52px;[^}]*max-width: 52px;[^}]*height: 52px;[^}]*flex: 0 0 52px;/s);
@@ -299,7 +300,7 @@ test("expanded design UI markers are present and superseded controls are gone", 
   assert.match(styles, /\.search-line \{[^}]*border-bottom: 2px solid var\(--accent\);[^}]*background: transparent;/s);
   assert.match(styles, /html\[data-theme="dark"\] \{[^}]*--accent: #f5f3ef;[^}]*--accent-soft: #343943;/s);
   assert.doesNotMatch(styles, /#62b98d|accent-color/);
-  assert.match(worker, /tracker-v16/);
+  assert.match(worker, /tracker-v17/);
 });
 
 
@@ -382,6 +383,13 @@ test("task start/end times migrate legacy text and validate order", () => {
   assert.equal(validateTaskTimes("17:00", "17:30").ok, true);
   assert.equal(validateTaskTimes("17:30", "17:00").ok, false);
   assert.equal(validateTaskTimes("17:00", "").ok, false);
+  assert.equal(formatTaskTimeBracket({ startTime: "07:00", endTime: "08:00", time: "7:00 AM-8:00 AM" }), "7 to 8 AM");
+  assert.equal(formatTaskTimeBracket({ startTime: "18:30", endTime: "19:00" }), "6:30 to 7 PM");
+  assert.equal(formatTaskTimeBracket({ startTime: "11:30", endTime: "12:00" }), "11:30 AM to 12 PM");
+  assert.equal(formatTaskTimeBracket({ time: "after class" }), "after class");
+  assert.equal(formatTaskTimeBracket({ time: "Before 11:00 AM", startTime: "11:00", endTime: "" }), "Before 11:00 AM");
+  assert.equal(formatTaskTimeBracket({ startTime: "17:00" }), "5 PM");
+  assert.equal(formatTaskTimeBracket({}), "");
   const snapshot = createSnapshot("2026-12-21", [migrated], ["class"]);
   assert.equal(snapshot.tasks[0].startTime, "07:00");
   assert.match(buildCsv({ "2026-12-21": snapshot }), /07:00,09:00/);
@@ -490,7 +498,7 @@ test("landing page, settings sections, calendar auto-refresh, shared version his
   assert.deepEqual(WHATS_NEW, VERSION_HISTORY[0].changes);
   assert.deepEqual(
     VERSION_HISTORY.slice(0, 4).map((entry) => entry.version),
-    ["20261221-16", "20261221-15", "20261221-14", "20261221-13"]
+    ["20261221-17", "20261221-16", "20261221-15", "20261221-14"]
   );
   assert.ok(VERSION_HISTORY.length >= 6);
   assert.match(appScript, /VERSION_HISTORY\[0\]\.changes/);
@@ -511,7 +519,7 @@ test("landing page, settings sections, calendar auto-refresh, shared version his
   assert.match(template, /Chrome Apps/);
   assert.match(template, /id="openAppGuidance"/);
   assert.match(template, /id="landingVersionHistory"/);
-  assert.match(template, /Latest version <strong>20261221-16<\/strong>/);
+  assert.match(template, /Latest version <strong>20261221-17<\/strong>/);
   assert.match(styles, /html\[data-surface="landing"\] #trackerApp/);
   assert.match(styles, /html\[data-surface="app"\] #landingPage/);
   // Landing never renders/persists the personal app
@@ -572,4 +580,27 @@ test("landing page, settings sections, calendar auto-refresh, shared version his
   assert.match(appScript, /if \(googleRefreshPromise\) return googleRefreshPromise;/);
   assert.match(appScript, /maybeAutoRefreshCalendarOnOpen/);
   assert.match(appScript, /Google permission expired\. Please reconnect/);
+});
+
+test("compact settings sidebar, bracket task time, smaller description", () => {
+  const appScript = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  const styles = fs.readFileSync(path.join(root, "styles.css"), "utf8");
+  // Sidebar rows must not stretch over the fixed popup height
+  assert.match(styles, /\.settings-nav \{[\s\S]*?align-content: start; grid-auto-rows: min-content;/);
+  assert.match(styles, /\.settings-nav-btn \{[\s\S]*?padding: 9px 11px;/);
+  assert.match(styles, /@media \(max-width: 720px\)[\s\S]*?\.settings-nav \{ display: flex; gap: 4px; padding: 8px;/);
+  // Fixed popup + internal scroll preserved
+  assert.match(styles, /#settingsOverlay \.settings-popup \{[\s\S]*?height: min\(760px, calc\(100dvh - 32px\)\);/);
+  assert.match(styles, /\.settings-panels \{[\s\S]*?overflow-y: auto;/);
+  // Time in brackets after title; no separate time line
+  assert.match(appScript, /formatTaskTimeBracket\(item\)/);
+  assert.match(appScript, /time\.className = "item-time-bracket";/);
+  assert.match(appScript, /time\.textContent = ` \(\$\{bracketTime\}\)`;/);
+  assert.match(appScript, /title\.appendChild\(time\);/);
+  assert.doesNotMatch(appScript, /item-time"/);
+  assert.match(styles, /\.item-time-bracket \{ color: var\(--muted\);/);
+  // Description smaller below; modest compact spacing
+  assert.match(styles, /\.item-description \{[\s\S]*?font-size: \.84rem;[\s\S]*?line-height: 1\.35;[\s\S]*?margin-top: 2px;/);
+  assert.match(styles, /\.checklist li\.task-bubble \{[\s\S]*?padding: 11px 12px 11px 17px;/);
+  assert.match(styles, /\.app \{[\s\S]*?padding: 20px 16px 32px;/);
 });

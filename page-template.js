@@ -1,4 +1,4 @@
-function renderPage({ assetBase = "./", assetVersion = "20261221-16", footer = "" } = {}) {
+function renderPage({ assetBase = "./", assetVersion = "20261221-17", footer = "" } = {}) {
   const asset = (file) => `${assetBase}${file}?v=${assetVersion}`;
   return `<!DOCTYPE html>
 <html lang="en" data-theme="light">
@@ -76,7 +76,7 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-16", footer = "
 
     <section class="landing-card" aria-labelledby="landingVersionsTitle">
       <h2 id="landingVersionsTitle">Version history</h2>
-      <p class="muted">Latest version <strong>20261221-16</strong>. Tap a version to open or close what changed.</p>
+      <p class="muted">Latest version <strong>20261221-17</strong>. Tap a version to open or close what changed.</p>
       <div id="landingVersionHistory" class="version-history"></div>
     </section>
   </main>
@@ -350,7 +350,7 @@ function renderPage({ assetBase = "./", assetVersion = "20261221-16", footer = "
         <h3>App &amp; Version</h3>
         <button id="updateAppBtn" class="update-btn" type="button" disabled>Update app</button>
         <p id="updateStatus" class="update-status" role="status">No update available.</p>
-        <p class="muted settings-note">Tracker version <span id="appVersion">20261221-16</span></p>
+        <p class="muted settings-note">Tracker version <span id="appVersion">20261221-17</span></p>
         <h4 class="settings-subheading">Version history</h4>
         <div id="settingsVersionHistory" class="version-history version-history-compact"></div>
       </div>
